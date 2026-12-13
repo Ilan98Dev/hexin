@@ -4,20 +4,22 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
 
 ## Current status
 
-- **2026-12-13:** `~/Projects/Hexin` is the canonical monorepo and is now a git
-  repository (first commit pending/just made). Shell configs, Rust CLI source,
-  both Go installers, the SDDM theme, the brand assets and the Plymouth theme
-  are all in one tree.
+- **2026-12-13:** `~/Projects/Hexin` is the canonical monorepo and a git
+  repository (`cfbc34a`). Shell configs, Rust CLI source, both Go installers,
+  the SDDM theme, the brand assets and the Plymouth theme are all in one tree.
 - `make check` passes from the monorepo: shell syntax, the 60-check installer
   smoke test, the Plymouth script syntax check, both Go packages and the Rust
   CLI tests.
-- The `hexin 0.2.2-1` package builds cleanly from the monorepo tarball:
-  `hexin-bin/hexin-build/hexin-0.2.2-1-x86_64.pkg.tar.zst`. It owns
-  `/usr/share/sddm/themes/hexin`, `/usr/share/plymouth/themes/hexin`,
-  `hexin-plymouth` and the shell configs.
-- **Nothing has been installed or published yet.** The host still runs
-  `hexin 0.2.0-25`; `/usr/share/plymouth/themes/hexin` still holds the first
-  draft script (pre caps-lock/`NULL` guards).
+- `hexin 0.2.2-1` is **installed on the host**. The package owns both theme
+  directories and `/usr/share/hexin/bin`; the installed Plymouth script and
+  SDDM `Main.qml` match the monorepo source.
+- The Plymouth theme is selected (`plymouth-set-default-theme` → `hexin`) and
+  the initramfs was rebuilt for `linux-cachyos` and `linux-cachyos-lts`.
+  SDDM selects `hexin` via `/etc/sddm.conf.d/hexin-theme.conf`; the older
+  `/etc/sddm.conf.d/theme.conf` was also pointed at `hexin` so it cannot
+  override it with the missing `sword` theme.
+- **Not published yet.** The `[hexin]` repo still serves `0.2.0-25` until
+  `./scripts/publish-repo.sh --yes` is run.
 
 ## Done
 
@@ -51,26 +53,27 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
   `plymouth` hook, installs `plymouth`, and selects the theme when present.
 - [2026-12-13, OpenCode] Bumped the CLI to `0.2.2` and built the
   `hexin 0.2.2-1` package from the monorepo.
+- [2026-12-13, OpenCode] Installed `0.2.2-1` on the host (the theme files had
+  been copied by hand, so the upgrade needed
+  `--overwrite '/usr/share/{plymouth,sddm}/themes/hexin/*'`), selected the
+  Plymouth theme with `-R`, rebuilt both initramfs images and pointed the SDDM
+  config files at `hexin`.
 - [2026-12-12, OpenCode] Previous release `hexin 0.2.0-25` shipped the logo
   contrast fix and the wallpaper-picker focus fix; host and published repo
   matched at that point.
 
 ## To do
 
-1. **Install the package** with one authorized step:
-   `sudo pacman -U hexin-bin/hexin-build/hexin-0.2.2-1-x86_64.pkg.tar.zst`.
-   This also refreshes `/usr/share/plymouth/themes/hexin` with the final script.
-2. **Select the boot splash and rebuild the initramfs:**
-   `sudo plymouth-set-default-theme -R hexin` (or
-   `./plymouth/hexin/install.sh`). Reboot and check the LUKS field, caps-lock
-   hint and progress bar. Also confirm `Current=hexin` under `[Theme]` for SDDM.
-3. **Publish the package** to the `[hexin]` repo with
-   `./scripts/publish-repo.sh --yes` once the install is verified. Confirm the
+1. **Reboot** and check the boot splash: LUKS password field, caps-lock hint
+   and the progress bar. Then log out/in to confirm the SDDM greeter.
+2. **Publish the package** to the `[hexin]` repo with
+   `./scripts/publish-repo.sh --yes` once the boot check passes. Confirm the
    raw CDN lists `0.2.2-1`, `0.2.0-25` still returns HTTP 200, and
    `hexin.db` / `hexin.files` are regular gzip files (not symlinks).
-4. **Reconcile the live shell** with the package; the host is still on
-   `0.2.0-25` and the live configs were manually synced earlier.
-5. **Display mirroring** still needs a second physical monitor (blocked; host
+3. **Reconcile the live shell configs** with the package if needed; the
+   installed configs live in `/usr/share/hexin/configs` and are only copied to
+   `~/.config` by `hexin materialize` (which is destructive and asks first).
+4. **Display mirroring** still needs a second physical monitor (blocked; host
    has one display).
 
 ## Notes for the next agent
