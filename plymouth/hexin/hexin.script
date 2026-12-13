@@ -9,7 +9,7 @@ Window.SetBackgroundBottomColor (0.027, 0.024, 0.039);
 screen_w = Window.GetWidth ();
 screen_h = Window.GetHeight ();
 
-// ── logo + wordmark ──────────────────────────────────────────────────
+// ── logo ─────────────────────────────────────────────────────────────
 logo_src = Image ("logo.png");
 logo_h = Math.Min (150, Math.Int (screen_h * 0.18));
 logo_w = Math.Int (logo_h * logo_src.GetWidth () / logo_src.GetHeight ());
@@ -24,14 +24,6 @@ glow_img = glow_src.Scale (glow_size, glow_size);
 glow_x = Math.Int ((screen_w - glow_size) / 2);
 glow_y = Math.Int (logo_y + logo_h / 2 - glow_size / 2);
 
-wordmark_src = Image ("wordmark.png");
-wordmark_h = Math.Max (16, Math.Int (logo_h * 0.16));
-wordmark_w = Math.Int (wordmark_h * wordmark_src.GetWidth () / wordmark_src.GetHeight ());
-wordmark_img = wordmark_src.Scale (wordmark_w, wordmark_h);
-wordmark_x = Math.Int ((screen_w - wordmark_w) / 2);
-wordmark_gap = Math.Int (logo_h * 0.17);
-wordmark_y = logo_y + logo_h + wordmark_gap;
-
 logo_shift = Math.Int (logo_h * 0.20);
 logo_target_y = logo_y_base;
 
@@ -45,11 +37,6 @@ logo_sprite = Sprite (logo_img);
 logo_sprite.SetX (logo_x);
 logo_sprite.SetY (logo_y);
 logo_sprite.SetZ (10);
-
-wordmark_sprite = Sprite (wordmark_img);
-wordmark_sprite.SetX (wordmark_x);
-wordmark_sprite.SetY (wordmark_y);
-wordmark_sprite.SetZ (10);
 
 // ── password field ───────────────────────────────────────────────────
 field_src = Image ("field.png");
@@ -207,7 +194,6 @@ fun refresh_callback (time) {
 
     logo_sprite.SetY (Math.Int (logo_y));
     glow_sprite.SetY (Math.Int (logo_y + logo_h / 2 - glow_size / 2));
-    wordmark_sprite.SetY (Math.Int (logo_y + logo_h + wordmark_gap));
 
     field_sprite.SetOpacity (password_alpha);
     lock_sprite.SetOpacity (password_alpha);
@@ -237,12 +223,21 @@ fun refresh_callback (time) {
     }
     caps_sprite.SetOpacity (password_alpha * caps_on);
 
-    // boot bar: an endless fill that grows, shrinks and grows again
+    // boot bar: fill left → right, then erase from the left edge rightwards
     cycle = 180;
-    phase = (frame % cycle) / cycle;
-    tri = 1 - Math.Abs (2 * phase - 1);
-    w = Math.Max (1, Math.Int ((bar_w - 4) * tri));
+    half = cycle / 2;
+    phase = frame % cycle;
+    if (phase < half) {
+        t = phase / half;
+        w = Math.Max (1, Math.Int (fill_w * t));
+        x = bar_x + 2;
+    } else {
+        t = (phase - half) / half;
+        w = Math.Max (1, Math.Int (fill_w * (1 - t)));
+        x = bar_x + 2 + (fill_w - w);
+    }
     fill_sprite.SetImage (fill_img.Crop (0, 0, w, fill_h));
+    fill_sprite.SetX (x);
     fill_sprite.SetOpacity (1);
 }
 

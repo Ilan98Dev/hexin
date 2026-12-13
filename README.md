@@ -84,15 +84,15 @@ environment contract and disk-safety notes.
 
 ### Plymouth (`plymouth/hexin/`)
 
-The theme is fully sprite-based: the wolf mark, wordmark, password field,
-bullets, caps-lock hint and progress bar are pre-rendered PNGs. That means the
+The theme is fully sprite-based: the wolf mark, password field, bullets,
+caps-lock hint and progress bar are pre-rendered PNGs. That means the
 initramfs never needs a font, and the LUKS prompt looks the same on every
 machine.
 
 - A rounded password field with a lock mark, accent bullets and a blinking caret.
 - A caps-lock warning below the field.
-- A slim progress bar at the bottom; while boot progress is still zero it shows
-  a moving accent head instead of an empty track.
+- A slim wipe bar at the bottom: the accent fill grows left to right, then the
+  left edge sweeps right to clear it, and repeats.
 - The mark glides up and the field fades in when Plymouth asks for a password.
 
 Install it from the repository:

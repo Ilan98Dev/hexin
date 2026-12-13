@@ -1,7 +1,7 @@
 # Hexin Plymouth theme
 
 A quiet boot splash for Hexin: the wolf mark, a real encrypted-disk password
-field, and a slim progress bar at the bottom.
+field, and a slim wipe bar at the bottom.
 
 ![Hexin Plymouth preview](../preview.png)
 
@@ -14,9 +14,10 @@ field, and a slim progress bar at the bottom.
   `CAPS LOCK IS ON` are PNGs, not text. Plymouth's initramfs often has no
   usable font beyond its own default, so this keeps the layout identical on
   every machine.
-- **A small bottom progress bar.** It follows `SetBootProgressFunction`; when
-  boot progress is still zero (for example while waiting for LUKS) a soft
-  accent head glides across the track instead of showing a dead, empty bar.
+- **A small bottom wipe bar.** The accent fill grows left to right, then the
+  left edge sweeps right to clear it, and the cycle repeats. It is
+  intentionally indeterminate, so it never looks stuck at 0% or 100% while
+  Plymouth waits for LUKS.
 - **No animation library.** Everything is sprites and a refresh callback, so
   the theme starts quickly and does not depend on QML or a compositor.
 
@@ -27,7 +28,6 @@ field, and a slim progress bar at the bottom.
 | `hexin.plymouth` | Plymouth theme registration |
 | `hexin.script` | Layout, password field, progress bar and transitions |
 | `logo.png` | Wolf mark, trimmed with transparent breathing room |
-| `wordmark.png` | `HEXIN` lettering |
 | `glow.png` | Soft warm glow behind the mark |
 | `field.png` | Password-field surface |
 | `lock.png` | Lock mark inside the field |
@@ -43,9 +43,9 @@ field, and a slim progress bar at the bottom.
 All coordinates are computed from `Window.GetWidth()` / `GetHeight()`, so the
 theme scales to 1366×768, 1920×1080 and larger panels.
 
-The boot bar is intentionally indeterminate: the accent fill grows to the full
-width, shrinks back to empty and repeats until the splash hands over to the
-display manager.
+The boot bar is intentionally indeterminate: the accent fill grows left to
+right, then its left edge sweeps right to clear it, and the cycle repeats until
+the splash hands over to the display manager.
 
 ## Install
 
@@ -84,8 +84,8 @@ The theme uses the Hexin palette baked into the PNGs:
 | Caps warning | `#FBBF24` |
 
 To change the accent, regenerate `glow.png`, `bullets.png`, `caret.png` and
-`progress-fill.png` with the new colour. Keep `logo.png`, `wordmark.png` and
-the track unchanged.
+`progress-fill.png` with the new colour. Keep `logo.png` and the track
+unchanged.
 
 ## Testing the script
 

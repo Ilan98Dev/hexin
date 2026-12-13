@@ -22,7 +22,6 @@ glow_y=$(( logo_y + logo_h / 2 - glow_size / 2 ))
 magick "$THEME/glow.png" -resize "${glow_size}x${glow_size}" \
   -channel A -evaluate multiply 0.55 +channel "$TMP/glow.png"
 magick "$THEME/logo.png" -resize "x${logo_h}" "$TMP/logo.png"
-magick "$THEME/wordmark.png" -resize x24 "$TMP/word.png"
 
 # Field geometry.
 field_w=560
@@ -47,7 +46,6 @@ compose() {
 cp "$TMP/base.png" "$TMP/password.png"
 compose "$TMP/password.png" "$TMP/glow.png" "$glow_x" "$glow_y" "$TMP/password.png"
 compose "$TMP/password.png" "$TMP/logo.png" $(( (1920 - logo_w) / 2 )) "$logo_y" "$TMP/password.png"
-compose "$TMP/password.png" "$TMP/word.png" $(( (1920 - 130) / 2 )) $(( logo_y + logo_h + 25 )) "$TMP/password.png"
 magick "$THEME/label.png" -resize "x${label_h}" "$TMP/label.png"
 compose "$TMP/password.png" "$TMP/label.png" $(( (1920 - label_w) / 2 )) $(( field_y - label_h - 15 )) "$TMP/password.png"
 compose "$TMP/password.png" "$THEME/field.png" "$field_x" "$field_y" "$TMP/password.png"
@@ -75,7 +73,6 @@ logo_y=357
 glow_y=$(( logo_y + logo_h / 2 - glow_size / 2 ))
 compose "$TMP/boot.png" "$TMP/glow.png" "$glow_x" "$glow_y" "$TMP/boot.png"
 compose "$TMP/boot.png" "$TMP/logo.png" $(( (1920 - logo_w) / 2 )) "$logo_y" "$TMP/boot.png"
-compose "$TMP/boot.png" "$TMP/word.png" $(( (1920 - 130) / 2 )) $(( logo_y + logo_h + 25 )) "$TMP/boot.png"
 compose "$TMP/boot.png" "$TMP/bar-bg.png" "$bar_x" "$bar_y" "$TMP/boot.png"
 compose "$TMP/boot.png" "$TMP/bar-fill.png" $(( bar_x + 2 )) $(( bar_y + 2 )) "$TMP/boot.png"
 cp "$TMP/boot.png" "$BOOT_OUT"
