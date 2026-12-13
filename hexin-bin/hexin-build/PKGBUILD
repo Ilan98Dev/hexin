@@ -1,0 +1,72 @@
+# Maintainer: Ilan <ilhanzafar85@gmail.com>
+pkgname=hexin
+pkgver=0.2.2
+pkgrel=1
+pkgdesc="The AI-powered Hyprland + Quickshell desktop for Hexin"
+arch=('x86_64')
+url="https://github.com/Ilan98Dev/hexin-bin"
+license=('GPL-3.0-or-later')
+depends=('glibc')
+makedepends=('cargo')
+optdepends=(
+  'plymouth: Hexin boot splash (hexin-plymouth --enable)'
+  'sddm: Hexin greeter theme (scripts/install-sddm.sh)'
+)
+source=("hexin-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+# The tarball is produced by ../../scripts/build-package.sh from this
+# monorepo. It contains cli/, dotfiles/, sddm/ and plymouth/ so the package
+# can be built without fetching any other repository.
+
+prepare() {
+  cd "$srcdir/$pkgname-$pkgver/cli"
+  cargo fetch --locked || true
+}
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver/cli"
+  # Prefer the local cargo cache; fall back to the network only when a crate
+  # is genuinely missing.
+  if ! cargo build --release --locked --offline; then
+    cargo build --release --locked
+  fi
+}
+
+package() {
+  local src="$srcdir/$pkgname-$pkgver"
+
+  install -Dm755 "$src/cli/target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  install -Dm644 "$src/cli/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+  # Shipped configs, laid down by `hexin materialize`.
+  install -d "$pkgdir/usr/share/hexin/configs"
+  cp -a "$src/dotfiles/config/." "$pkgdir/usr/share/hexin/configs/"
+  install -d "$pkgdir/usr/share/hexin/bin"
+  cp -a "$src/dotfiles/bin/." "$pkgdir/usr/share/hexin/bin/"
+  chmod 0755 "$pkgdir"/usr/share/hexin/bin/*
+
+  # Greeter and boot splash live beside the shell so Settings and
+  # `hexin-plymouth` can find them without a source checkout.
+  install -d "$pkgdir/usr/share/sddm/themes/hexin"
+  cp -a "$src/sddm/hexin/." "$pkgdir/usr/share/sddm/themes/hexin/"
+
+  install -d "$pkgdir/usr/share/plymouth/themes/hexin"
+  install -m 0644 \
+    "$src/plymouth/hexin"/*.png \
+    "$src/plymouth/hexin"/*.script \
+    "$src/plymouth/hexin"/*.plymouth \
+    "$pkgdir/usr/share/plymouth/themes/hexin/"
+
+  install -d "$pkgdir/usr/share/doc/$pkgname"
+  install -m 0644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  if [ -f "$src/dotfiles/README.md" ]; then
+    install -m 0644 "$src/dotfiles/README.md" "$pkgdir/usr/share/doc/$pkgname/shell.md"
+  fi
+  if [ -f "$src/plymouth/hexin/README.md" ]; then
+    install -m 0644 "$src/plymouth/hexin/README.md" "$pkgdir/usr/share/doc/$pkgname/plymouth.md"
+  fi
+  if [ -f "$src/sddm/hexin/README.md" ]; then
+    install -m 0644 "$src/sddm/hexin/README.md" "$pkgdir/usr/share/doc/$pkgname/sddm.md"
+  fi
+}

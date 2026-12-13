@@ -1,0 +1,309 @@
+// Hexin Plymouth theme
+// Wolf mark, a proper encrypted-disk password field, and a slim boot
+// progress bar. Every label is pre-rendered into a PNG so the initramfs
+// never needs a font beyond Plymouth's own defaults.
+
+Window.SetBackgroundTopColor (0.043, 0.039, 0.055);
+Window.SetBackgroundBottomColor (0.027, 0.024, 0.039);
+
+screen_w = Window.GetWidth ();
+screen_h = Window.GetHeight ();
+
+// ── logo + wordmark ──────────────────────────────────────────────────
+logo_src = Image ("logo.png");
+logo_h = Math.Min (150, Math.Int (screen_h * 0.18));
+logo_w = Math.Int (logo_h * logo_src.GetWidth () / logo_src.GetHeight ());
+logo_img = logo_src.Scale (logo_w, logo_h);
+logo_x = Math.Int ((screen_w - logo_w) / 2);
+logo_y_base = Math.Int (screen_h * 0.40 - logo_h / 2);
+logo_y = logo_y_base;
+
+glow_src = Image ("glow.png");
+glow_size = Math.Int (logo_h * 2.9);
+glow_img = glow_src.Scale (glow_size, glow_size);
+glow_x = Math.Int ((screen_w - glow_size) / 2);
+glow_y = Math.Int (logo_y + logo_h / 2 - glow_size / 2);
+
+wordmark_src = Image ("wordmark.png");
+wordmark_h = Math.Max (16, Math.Int (logo_h * 0.16));
+wordmark_w = Math.Int (wordmark_h * wordmark_src.GetWidth () / wordmark_src.GetHeight ());
+wordmark_img = wordmark_src.Scale (wordmark_w, wordmark_h);
+wordmark_x = Math.Int ((screen_w - wordmark_w) / 2);
+wordmark_gap = Math.Int (logo_h * 0.17);
+wordmark_y = logo_y + logo_h + wordmark_gap;
+
+logo_shift = Math.Int (logo_h * 0.20);
+logo_target_y = logo_y_base;
+
+glow_sprite = Sprite (glow_img);
+glow_sprite.SetX (glow_x);
+glow_sprite.SetY (glow_y);
+glow_sprite.SetZ (0);
+glow_sprite.SetOpacity (0.55);
+
+logo_sprite = Sprite (logo_img);
+logo_sprite.SetX (logo_x);
+logo_sprite.SetY (logo_y);
+logo_sprite.SetZ (10);
+
+wordmark_sprite = Sprite (wordmark_img);
+wordmark_sprite.SetX (wordmark_x);
+wordmark_sprite.SetY (wordmark_y);
+wordmark_sprite.SetZ (10);
+
+// ── password field ───────────────────────────────────────────────────
+field_src = Image ("field.png");
+field_w = Math.Min (560, Math.Int (screen_w * 0.52));
+field_h = Math.Int (field_src.GetHeight () * field_w / field_src.GetWidth ());
+field_img = field_src.Scale (field_w, field_h);
+field_x = Math.Int ((screen_w - field_w) / 2);
+field_y = Math.Int (screen_h * 0.60);
+
+lock_src = Image ("lock.png");
+lock_h = Math.Int (field_h * 0.30);
+lock_w = Math.Int (lock_h * lock_src.GetWidth () / lock_src.GetHeight ());
+lock_img = lock_src.Scale (lock_w, lock_h);
+lock_x = field_x + Math.Int (field_w * 0.045);
+lock_y = field_y + Math.Int ((field_h - lock_h) / 2);
+
+label_src = Image ("label.png");
+label_h = Math.Max (11, Math.Int (field_h * 0.21));
+label_w = Math.Int (label_h * label_src.GetWidth () / label_src.GetHeight ());
+label_img = label_src.Scale (label_w, label_h);
+label_x = Math.Int ((screen_w - label_w) / 2);
+label_y = field_y - label_h - Math.Int (field_h * 0.20);
+
+placeholder_src = Image ("placeholder.png");
+placeholder_h = Math.Int (field_h * 0.20);
+placeholder_w = Math.Int (placeholder_h * placeholder_src.GetWidth () / placeholder_src.GetHeight ());
+placeholder_img = placeholder_src.Scale (placeholder_w, placeholder_h);
+placeholder_x = field_x + Math.Int ((field_w - placeholder_w) / 2);
+placeholder_y = field_y + Math.Int ((field_h - placeholder_h) / 2);
+
+bullet_src = Image ("bullets.png");
+bullet_h = Math.Int (field_h * 0.21);
+bullet_w = Math.Int (bullet_h * bullet_src.GetWidth () / bullet_src.GetHeight ());
+bullet_img = bullet_src.Scale (bullet_w, bullet_h);
+bullet_unit = Math.Int (bullet_w / 32);
+bullet_y = field_y + Math.Int ((field_h - bullet_h) / 2);
+bullet_x = field_x;
+bullet_count = 0;
+
+caret_src = Image ("caret.png");
+caret_h = Math.Int (field_h * 0.30);
+caret_w = Math.Max (2, Math.Int (caret_h * caret_src.GetWidth () / caret_src.GetHeight ()));
+caret_img = caret_src.Scale (caret_w, caret_h);
+caret_x = field_x + Math.Int (field_w / 2);
+caret_y = field_y + Math.Int ((field_h - caret_h) / 2);
+
+caps_src = Image ("caps.png");
+caps_h = Math.Max (9, Math.Int (field_h * 0.15));
+caps_w = Math.Int (caps_h * caps_src.GetWidth () / caps_src.GetHeight ());
+caps_img = caps_src.Scale (caps_w, caps_h);
+caps_x = Math.Int ((screen_w - caps_w) / 2);
+caps_y = field_y + field_h + Math.Int (field_h * 0.22);
+
+field_sprite = Sprite (field_img);
+field_sprite.SetX (field_x);
+field_sprite.SetY (field_y);
+field_sprite.SetZ (20);
+field_sprite.SetOpacity (0);
+
+lock_sprite = Sprite (lock_img);
+lock_sprite.SetX (lock_x);
+lock_sprite.SetY (lock_y);
+lock_sprite.SetZ (21);
+lock_sprite.SetOpacity (0);
+
+label_sprite = Sprite (label_img);
+label_sprite.SetX (label_x);
+label_sprite.SetY (label_y);
+label_sprite.SetZ (21);
+label_sprite.SetOpacity (0);
+
+placeholder_sprite = Sprite (placeholder_img);
+placeholder_sprite.SetX (placeholder_x);
+placeholder_sprite.SetY (placeholder_y);
+placeholder_sprite.SetZ (21);
+placeholder_sprite.SetOpacity (0);
+
+bullet_sprite = Sprite ();
+bullet_sprite.SetX (bullet_x);
+bullet_sprite.SetY (bullet_y);
+bullet_sprite.SetZ (21);
+bullet_sprite.SetOpacity (0);
+
+caret_sprite = Sprite (caret_img);
+caret_sprite.SetX (caret_x);
+caret_sprite.SetY (caret_y);
+caret_sprite.SetZ (22);
+caret_sprite.SetOpacity (0);
+
+caps_sprite = Sprite (caps_img);
+caps_sprite.SetX (caps_x);
+caps_sprite.SetY (caps_y);
+caps_sprite.SetZ (21);
+caps_sprite.SetOpacity (0);
+
+// ── boot progress ────────────────────────────────────────────────────
+bar_w = Math.Min (560, Math.Int (screen_w * 0.44));
+bar_h = 10;
+bar_x = Math.Int ((screen_w - bar_w) / 2);
+bar_y = screen_h - 62;
+
+bar_bg_src = Image ("progress-bg.png");
+bar_bg_img = bar_bg_src.Scale (bar_w, bar_h);
+fill_src = Image ("progress-fill.png");
+fill_h = Math.Max (4, bar_h - 4);
+fill_w = bar_w - 4;
+fill_img = fill_src.Scale (fill_w, fill_h);
+segment_src = Image ("segment.png");
+segment_w = Math.Int (bar_w * 0.20);
+segment_img = segment_src.Scale (segment_w, fill_h);
+
+bar_bg_sprite = Sprite (bar_bg_img);
+bar_bg_sprite.SetX (bar_x);
+bar_bg_sprite.SetY (bar_y);
+bar_bg_sprite.SetZ (20);
+
+fill_sprite = Sprite (fill_img);
+fill_sprite.SetX (bar_x + 2);
+fill_sprite.SetY (bar_y + 2);
+fill_sprite.SetZ (21);
+fill_sprite.SetOpacity (0);
+
+segment_sprite = Sprite (segment_img);
+segment_sprite.SetX (bar_x + 2);
+segment_sprite.SetY (bar_y + 2);
+segment_sprite.SetZ (22);
+segment_sprite.SetOpacity (0);
+
+boot_progress = 0;
+shown_progress = 0;
+password_visible = 0;
+password_target = 0;
+password_alpha = 0;
+frame = 0;
+caps_on = 0;
+have_password = 0;
+
+// ── transitions ──────────────────────────────────────────────────────
+fun set_password_visible (visible) {
+    if (visible) {
+        password_target = 1;
+        logo_target_y = logo_y_base - logo_shift;
+    } else {
+        password_target = 0;
+        logo_target_y = logo_y_base;
+        have_password = 0;
+        bullet_count = 0;
+        placeholder_sprite.SetOpacity (0);
+        bullet_sprite.SetOpacity (0);
+        caret_sprite.SetOpacity (0);
+        caps_sprite.SetOpacity (0);
+    }
+}
+
+fun refresh_callback (time) {
+    frame = frame + 1;
+
+    // ease the mark and the field in/out
+    password_alpha = password_alpha + (password_target - password_alpha) * 0.16;
+    if (Math.Abs (password_target - password_alpha) < 0.01) {
+        password_alpha = password_target;
+    }
+    logo_y = logo_y + (logo_target_y - logo_y) * 0.16;
+    if (Math.Abs (logo_target_y - logo_y) < 0.5) {
+        logo_y = logo_target_y;
+    }
+
+    logo_sprite.SetY (Math.Int (logo_y));
+    glow_sprite.SetY (Math.Int (logo_y + logo_h / 2 - glow_size / 2));
+    wordmark_sprite.SetY (Math.Int (logo_y + logo_h + wordmark_gap));
+
+    field_sprite.SetOpacity (password_alpha);
+    lock_sprite.SetOpacity (password_alpha);
+    label_sprite.SetOpacity (password_alpha);
+
+    // password dots, placeholder and caret
+    if (have_password == 1) {
+        if (bullet_count > 0) {
+            bullet_sprite.SetOpacity (password_alpha);
+            caret_sprite.SetOpacity (password_alpha * (Math.Int (frame / 28) % 2));
+        } else {
+            placeholder_sprite.SetOpacity (password_alpha);
+            caret_sprite.SetOpacity (password_alpha * (Math.Int (frame / 28) % 2));
+        }
+    } else {
+        placeholder_sprite.SetOpacity (0);
+        bullet_sprite.SetOpacity (0);
+        caret_sprite.SetOpacity (0);
+    }
+
+    // caps lock hint
+    caps_on = 0;
+    if (password_target == 1) {
+        if (Plymouth.GetCapslockState ()) {
+            caps_on = 1;
+        }
+    }
+    caps_sprite.SetOpacity (password_alpha * caps_on);
+
+    // progress: ease the fill, and show a moving head while we wait
+    shown_progress = shown_progress + (boot_progress - shown_progress) * 0.20;
+    if (Math.Abs (boot_progress - shown_progress) < 0.002) {
+        shown_progress = boot_progress;
+    }
+
+    if (shown_progress <= 0.005) {
+        fill_sprite.SetOpacity (0);
+        phase = (frame % 180) / 180.0;
+        segment_sprite.SetX (Math.Int (bar_x + 2 + phase * (bar_w - segment_w - 4)));
+        segment_sprite.SetOpacity (0.30 + 0.18 * (1 + Math.Sin (phase * 6.28318)) / 2);
+    } else {
+        segment_sprite.SetOpacity (0);
+        w = Math.Max (1, Math.Int ((bar_w - 4) * shown_progress));
+        fill_sprite.SetImage (fill_img.Crop (0, 0, w, fill_h));
+        fill_sprite.SetOpacity (1);
+    }
+}
+
+fun display_password_callback (prompt, bullets) {
+    set_password_visible (1);
+    have_password = 1;
+    if (bullets == NULL) {
+        bullets = 0;
+    }
+    bullet_count = Math.Min (32, bullets);
+
+    if (bullet_count > 0) {
+        placeholder_sprite.SetOpacity (0);
+        w = Math.Max (bullet_unit, bullet_count * bullet_unit);
+        bullet_sprite.SetImage (bullet_img.Crop (0, 0, w, bullet_h));
+        total = bullet_count * bullet_unit;
+        bullet_sprite.SetX (Math.Int (field_x + (field_w - total) / 2));
+        bullet_sprite.SetY (bullet_y);
+        caret_sprite.SetX (Math.Int (field_x + (field_w + total) / 2 + 3));
+        caret_sprite.SetY (caret_y);
+        bullet_sprite.SetOpacity (password_alpha);
+    } else {
+        bullet_sprite.SetOpacity (0);
+        placeholder_sprite.SetOpacity (password_alpha);
+        caret_sprite.SetX (Math.Int (field_x + field_w / 2 + placeholder_w / 2 + 6));
+        caret_sprite.SetY (caret_y);
+    }
+}
+
+fun display_normal_callback () {
+    set_password_visible (0);
+}
+
+fun boot_progress_callback (progress, time) {
+    boot_progress = Math.Clamp (progress, 0, 1);
+}
+
+Plymouth.SetRefreshFunction (refresh_callback);
+Plymouth.SetBootProgressFunction (boot_progress_callback);
+Plymouth.SetDisplayPasswordFunction (display_password_callback);
+Plymouth.SetDisplayPromptFunction (display_password_callback);
+Plymouth.SetDisplayNormalFunction (display_normal_callback);

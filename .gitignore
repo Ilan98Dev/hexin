@@ -1,0 +1,28 @@
+# Rust build output
+hexin-bin/cli/target/
+
+# makepkg workspace and package output
+hexin-bin/hexin-build/src/
+hexin-bin/hexin-build/pkg/
+hexin-bin/hexin-build/*.tar.gz
+hexin-bin/hexin-build/*.pkg.tar.zst
+hexin-bin/hexin-build/*.log
+
+# Published pacman repo mirrors (the canonical copy is on the repo branch)
+hexin-bin/repo/x86_64/*.pkg.tar.zst
+hexin-bin/repo/x86_64/*.db
+hexin-bin/repo/x86_64/*.db.tar.gz
+hexin-bin/repo/x86_64/*.db.tar.gz.old
+hexin-bin/repo/x86_64/*.files
+hexin-bin/repo/x86_64/*.files.tar.gz
+hexin-bin/repo/x86_64/*.files.tar.gz.old
+
+# Go binaries built by hand / make build
+installers/distro/hexin-installer
+installers/shell/hexin-convert
+
+# Editors and local scratch
+*.swp
+*.swo
+.DS_Store
+/.archive/

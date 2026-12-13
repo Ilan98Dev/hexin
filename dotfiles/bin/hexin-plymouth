@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# hexin-plymouth — inspect or switch the Hexin Plymouth boot theme.
+#
+#   hexin-plymouth                 enable Hexin and rebuild the initramfs
+#   hexin-plymouth --no-initrd     enable Hexin without touching the initramfs
+#   hexin-plymouth --disable       reset the default Plymouth theme
+#   hexin-plymouth --status        print the configured theme
+#   hexin-plymouth --list          list installed themes
+#
+# The installed theme lives in /usr/share/plymouth/themes/hexin. Run this
+# helper as root (or through pkexec/sudo) when changing the theme.
+set -euo pipefail
+
+THEME=hexin
+THEME_DIR="${HEXIN_PLYMOUTH_DIR:-/usr/share/plymouth/themes/$THEME}"
+
+usage() {
+  sed -n '2,12p' "$0"
+}
+
+need_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    return 0
+  fi
+  if [ -t 0 ] && command -v sudo >/dev/null 2>&1; then
+    exec sudo -- "$0" "$@"
+  fi
+  if command -v pkexec >/dev/null 2>&1; then
+    exec pkexec --keep-cwd "$0" "$@"
+  fi
+  echo "hexin-plymouth: run as root (pkexec/sudo) to change the Plymouth theme" >&2
+  exit 1
+}
+
+need_plymouth() {
+  command -v plymouth-set-default-theme >/dev/null 2>&1 || {
+    echo "hexin-plymouth: plymouth is not installed" >&2
+    exit 1
+  }
+}
+
+mode=enable
+for arg in "$@"; do
+  case "$arg" in
+    --no-initrd|--no-initrd-rebuild) mode=enable-no-initrd ;;
+    --disable|--reset) mode=disable ;;
+    --status) mode=status ;;
+    --list) mode=list ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown argument: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+case "$mode" in
+  status)
+    if [ -r /etc/plymouth/plymouthd.conf ]; then
+      sed -n 's/^[[:space:]]*Theme[[:space:]]*=[[:space:]]*//p' /etc/plymouth/plymouthd.conf | head -n1
+    else
+      echo "unknown"
+    fi
+    ;;
+  list)
+    need_plymouth
+    plymouth-set-default-theme --list
+    ;;
+  disable)
+    need_root "$@"
+    need_plymouth
+    plymouth-set-default-theme --reset --rebuild-initrd
+    echo "Plymouth theme reset to the distribution default."
+    ;;
+  enable-no-initrd)
+    need_root "$@"
+    need_plymouth
+    plymouth-set-default-theme "$THEME"
+    echo "Plymouth theme set to $THEME; rebuild the initramfs with:"
+    echo "  sudo plymouth-set-default-theme -R $THEME"
+    ;;
+  enable)
+    need_root "$@"
+    need_plymouth
+    if [ ! -f "$THEME_DIR/$THEME.plymouth" ]; then
+      echo "hexin-plymouth: theme not found in $THEME_DIR" >&2
+      echo "install the hexin package or run the theme's install.sh first" >&2
+      exit 1
+    fi
+    plymouth-set-default-theme -R "$THEME"
+    echo "Plymouth theme set to $THEME and the initramfs was rebuilt."
+    ;;
+esac

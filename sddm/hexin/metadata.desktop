@@ -1,0 +1,8 @@
+[SddmGreeterTheme]
+Name=Hexin
+Description=Hexin greeter — clock, status, account and password in the same layout as the session lock screen
+Author=Hexin
+Type=sddm-theme
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6

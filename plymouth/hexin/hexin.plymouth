@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Hexin
+Description=Hexin boot splash — wolf mark, encrypted-disk password field and boot progress
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hexin
+ScriptFile=/usr/share/plymouth/themes/hexin/hexin.script
