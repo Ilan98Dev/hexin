@@ -10,7 +10,7 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
 - `make check` passes from the monorepo: shell syntax, the 60-check installer
   smoke test, the Plymouth script syntax check, both Go packages and the Rust
   CLI tests.
-- `hexin 0.2.2-1` is **installed on the host**. The package owns both theme
+- `hexin 0.2.2-2` is **installed on the host**. The package owns both theme
   directories and `/usr/share/hexin/bin`; the installed Plymouth script and
   SDDM `Main.qml` match the monorepo source.
 - The Plymouth theme is selected (`plymouth-set-default-theme` → `hexin`) and
@@ -18,6 +18,10 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
   SDDM selects `hexin` via `/etc/sddm.conf.d/hexin-theme.conf`; the older
   `/etc/sddm.conf.d/theme.conf` was also pointed at `hexin` so it cannot
   override it with the missing `sword` theme.
+- `0.2.2-2` fixes the LUKS field (the old script registered the password
+  callback for the prompt callback too, which reset the bullets on every
+  keystroke) and replaces the determinate bar with an endless grow/shrink fill.
+  It needs one more reboot check.
 - **Not published yet.** The `[hexin]` repo still serves `0.2.0-25` until
   `./scripts/publish-repo.sh --yes` is run.
 
@@ -31,8 +35,8 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
   in `/tmp/opencode/hexin-standalone-git/` and removed the local nested `.git`
   directories (the GitHub repos remain the public mirrors).
 - [2026-12-13, OpenCode] Added the Plymouth theme source: pre-rendered wolf
-  mark, wordmark, password field, lock, bullets, caret, caps-lock hint,
-  progress track/fill and idle segment.
+  mark, wordmark, password field, lock, bullets, caret, caps-lock hint and
+  progress track/fill.
 - [2026-12-13, OpenCode] Added `hexin-plymouth` (in `dotfiles/bin/`) and
   `plymouth/hexin/install.sh`; both elevate through sudo in a terminal and
   pkexec in a graphical session.
@@ -58,17 +62,23 @@ Shared progress log for Hexin. See `AGENTS.md` for stable project facts.
   `--overwrite '/usr/share/{plymouth,sddm}/themes/hexin/*'`), selected the
   Plymouth theme with `-R`, rebuilt both initramfs images and pointed the SDDM
   config files at `hexin`.
+- [2026-12-13, OpenCode] Fixed two Plymouth bugs found on the first boot:
+  removed the duplicate `SetDisplayPromptFunction` registration (it reset the
+  bullet count every keystroke) and made the progress bar an endless
+  grow/shrink fill. Built and installed `0.2.2-2`, dropped the unused
+  `segment.png`, and updated the theme README.
 - [2026-12-12, OpenCode] Previous release `hexin 0.2.0-25` shipped the logo
   contrast fix and the wallpaper-picker focus fix; host and published repo
   matched at that point.
 
 ## To do
 
-1. **Reboot** and check the boot splash: LUKS password field, caps-lock hint
-   and the progress bar. Then log out/in to confirm the SDDM greeter.
+1. **Reboot** and check the fixed splash: the LUKS field should draw a bullet
+   per character, the caps-lock hint should appear, and the bottom bar should
+   grow/shrink forever. Then log out/in to confirm the SDDM greeter.
 2. **Publish the package** to the `[hexin]` repo with
    `./scripts/publish-repo.sh --yes` once the boot check passes. Confirm the
-   raw CDN lists `0.2.2-1`, `0.2.0-25` still returns HTTP 200, and
+   raw CDN lists `0.2.2-2`, `0.2.0-25` still returns HTTP 200, and
    `hexin.db` / `hexin.files` are regular gzip files (not symlinks).
 3. **Reconcile the live shell configs** with the package if needed; the
    installed configs live in `/usr/share/hexin/configs` and are only copied to

@@ -157,10 +157,6 @@ fill_src = Image ("progress-fill.png");
 fill_h = Math.Max (4, bar_h - 4);
 fill_w = bar_w - 4;
 fill_img = fill_src.Scale (fill_w, fill_h);
-segment_src = Image ("segment.png");
-segment_w = Math.Int (bar_w * 0.20);
-segment_img = segment_src.Scale (segment_w, fill_h);
-
 bar_bg_sprite = Sprite (bar_bg_img);
 bar_bg_sprite.SetX (bar_x);
 bar_bg_sprite.SetY (bar_y);
@@ -172,14 +168,6 @@ fill_sprite.SetY (bar_y + 2);
 fill_sprite.SetZ (21);
 fill_sprite.SetOpacity (0);
 
-segment_sprite = Sprite (segment_img);
-segment_sprite.SetX (bar_x + 2);
-segment_sprite.SetY (bar_y + 2);
-segment_sprite.SetZ (22);
-segment_sprite.SetOpacity (0);
-
-boot_progress = 0;
-shown_progress = 0;
 password_visible = 0;
 password_target = 0;
 password_alpha = 0;
@@ -249,23 +237,13 @@ fun refresh_callback (time) {
     }
     caps_sprite.SetOpacity (password_alpha * caps_on);
 
-    // progress: ease the fill, and show a moving head while we wait
-    shown_progress = shown_progress + (boot_progress - shown_progress) * 0.20;
-    if (Math.Abs (boot_progress - shown_progress) < 0.002) {
-        shown_progress = boot_progress;
-    }
-
-    if (shown_progress <= 0.005) {
-        fill_sprite.SetOpacity (0);
-        phase = (frame % 180) / 180.0;
-        segment_sprite.SetX (Math.Int (bar_x + 2 + phase * (bar_w - segment_w - 4)));
-        segment_sprite.SetOpacity (0.30 + 0.18 * (1 + Math.Sin (phase * 6.28318)) / 2);
-    } else {
-        segment_sprite.SetOpacity (0);
-        w = Math.Max (1, Math.Int ((bar_w - 4) * shown_progress));
-        fill_sprite.SetImage (fill_img.Crop (0, 0, w, fill_h));
-        fill_sprite.SetOpacity (1);
-    }
+    // boot bar: an endless fill that grows, shrinks and grows again
+    cycle = 180;
+    phase = (frame % cycle) / cycle;
+    tri = 1 - Math.Abs (2 * phase - 1);
+    w = Math.Max (1, Math.Int ((bar_w - 4) * tri));
+    fill_sprite.SetImage (fill_img.Crop (0, 0, w, fill_h));
+    fill_sprite.SetOpacity (1);
 }
 
 fun display_password_callback (prompt, bullets) {
@@ -298,12 +276,6 @@ fun display_normal_callback () {
     set_password_visible (0);
 }
 
-fun boot_progress_callback (progress, time) {
-    boot_progress = Math.Clamp (progress, 0, 1);
-}
-
 Plymouth.SetRefreshFunction (refresh_callback);
-Plymouth.SetBootProgressFunction (boot_progress_callback);
 Plymouth.SetDisplayPasswordFunction (display_password_callback);
-Plymouth.SetDisplayPromptFunction (display_password_callback);
 Plymouth.SetDisplayNormalFunction (display_normal_callback);

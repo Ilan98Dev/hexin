@@ -37,12 +37,15 @@ field, and a slim progress bar at the bottom.
 | `caret.png` | Blinking caret |
 | `caps.png` | Caps-lock warning |
 | `progress-bg.png` | Progress track |
-| `progress-fill.png` | Progress fill |
-| `segment.png` | Moving head shown while progress is zero |
+| `progress-fill.png` | Endless ping-pong progress fill |
 | `install.sh` | Copy the theme and select it |
 
 All coordinates are computed from `Window.GetWidth()` / `GetHeight()`, so the
 theme scales to 1366×768, 1920×1080 and larger panels.
+
+The boot bar is intentionally indeterminate: the accent fill grows to the full
+width, shrinks back to empty and repeats until the splash hands over to the
+display manager.
 
 ## Install
 
@@ -80,9 +83,9 @@ The theme uses the Hexin palette baked into the PNGs:
 | Placeholder | `#6F6980` |
 | Caps warning | `#FBBF24` |
 
-To change the accent, regenerate `glow.png`, `bullets.png`, `caret.png`,
-`progress-fill.png` and `segment.png` with the new colour. Keep `logo.png`,
-`wordmark.png` and the track unchanged.
+To change the accent, regenerate `glow.png`, `bullets.png`, `caret.png` and
+`progress-fill.png` with the new colour. Keep `logo.png`, `wordmark.png` and
+the track unchanged.
 
 ## Testing the script
 
