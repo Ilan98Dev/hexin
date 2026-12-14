@@ -226,7 +226,7 @@ fn cmd_update(dry_run: bool, check: bool, yes: bool) -> Result<()> {
             ),
             None => warn("Flatpak is not installed; skipping the Flatpak update"),
         }
-        println!("[dry-run] hexin materialize --force (will ask before replacing ~/.config/hypr)");
+        println!("[dry-run] hexin materialize --force (asks before replacing an existing ~/.config/hypr)");
         return Ok(());
     }
 
@@ -392,9 +392,14 @@ struct CopyStats {
     kept: usize,
 }
 
-/// Ask before replacing the Hyprland tree. `N` is the default: pressing Enter
-/// (or running without a terminal) keeps the user's hand-edited ~/.config/hypr.
-fn confirm_hypr_materialize(dry_run: bool) -> Result<bool> {
+/// Ask before replacing an existing Hyprland tree. `N` is the default: pressing
+/// Enter (or running without a terminal) keeps the user's hand-edited
+/// ~/.config/hypr. When ~/.config/hypr does not exist yet, there is nothing to
+/// lose, so materializing it proceeds without prompting.
+fn confirm_hypr_materialize(config_root: &Path, dry_run: bool) -> Result<bool> {
+    if !config_root.join("hypr").exists() {
+        return Ok(true);
+    }
     if dry_run {
         println!(
             "{} ~/.config/hypr (would ask before overwriting; default: keep)",
@@ -440,8 +445,8 @@ fn cmd_materialize(
     let protected: &[&str] = if force_settings { &[] } else { PROTECTED_FILES };
 
     // Hyprland is the one tree users are expected to hand-edit. Never replace
-    // it just because --force was passed: ask, with "keep" as the default.
-    let include_hypr = confirm_hypr_materialize(dry_run)?;
+    // an existing one just because --force was passed: ask, with "keep" default.
+    let include_hypr = confirm_hypr_materialize(&dst, dry_run)?;
     let skip_top: &[&str] = if include_hypr { &[] } else { &["hypr"] };
 
     // Hyprland reads hyprland.conf in preference to the Lua config, so a
@@ -1468,6 +1473,20 @@ mod tests {
         fs::create_dir_all(dst.join("hexin")).unwrap();
         fs::write(dst.join("hexin/settings.json"), "{}").unwrap();
         assert!(has_existing_targets(&src, &src, &dst).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn existing_hypr_is_kept_without_a_terminal_and_missing_hypr_is_created() {
+        let root = scratch("confirm-hypr");
+        assert!(confirm_hypr_materialize(&root, false).unwrap());
+        assert!(confirm_hypr_materialize(&root, true).unwrap());
+
+        fs::create_dir_all(root.join("hypr")).unwrap();
+        if !io::stdin().is_terminal() {
+            assert!(!confirm_hypr_materialize(&root, false).unwrap());
+        }
+        assert!(!confirm_hypr_materialize(&root, true).unwrap());
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,136 +1,129 @@
 #!/usr/bin/env bash
-# Run install.sh against a throwaway HOME with every system command stubbed.
-# Usage: tests/install-smoke.sh
+# Smoke-test the installer layer without touching the host.
+#
+#   tests/install-smoke.sh
+#
+# Covers the embedded Bash backends, the simulations, the [hexin] repository
+# contract and the one-command web bootstrap. It never writes outside its
+# temporary directory and never runs pacman.
 set -uo pipefail
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d /tmp/opencode/hexin-smoke.XXXXXX)"
-STUB="$WORK/bin"
-FAKE="$WORK/home"
 LOG="$WORK/commands.log"
 PASS=0
 FAIL=0
 
-ok()   { PASS=$((PASS + 1)); printf '  ok   %s\n' "$*"; }
-bad()  { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$*"; }
-check(){ if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT
 
-mkdir -p "$STUB" "$FAKE"
+ok() { PASS=$((PASS + 1)); printf '  ok   %s\n' "$*"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$*"; }
+skip() { printf '  skip %s\n' "$*"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
-for name in sudo pacman systemctl hyprctl qs modprobe pkill usermod yay; do
-  case "$name" in
-    sudo) body='#!/bin/sh\nexec "$@"' ;;
-    *)    body='#!/bin/sh\necho "'"$name"' $*" >> "$SMOKE_LOG"\nexit 0' ;;
-  esac
-  printf '%b\n' "$body" >"$STUB/$name"
-  chmod +x "$STUB/$name"
-done
-
-run_install() {
-  env -i HOME="$FAKE" PATH="$STUB:/usr/bin:/bin" SMOKE_LOG="$LOG" TERM=dumb \
-    HEXIN_THEMES=0 \
-    ${1:+HYPRLAND_INSTANCE_SIGNATURE=fake} bash "$REPO/install.sh" >"$WORK/out.log" 2>&1
-  echo $? >"$WORK/rc"
+shell_sim() {
+  local conf="$1" out="$2"
+  shift 2
+  env -i HOME="$WORK/home" PATH="/usr/bin:/bin" TERM=dumb \
+    HEXIN_USER="hexin" HEXIN_DESKTOP=full HEXIN_CONFIGS=skip \
+    HEXIN_UPDATE=0 HEXIN_SNAPSHOT=0 HEXIN_THEME=0 HEXIN_AUR=0 \
+    HEXIN_PACMAN_CONF="$conf" HEXIN_DUMMY_SPEED=0 "$@" \
+    bash "$REPO/installers/shell/hexin-shell-install.sh" >"$out" 2>&1
 }
 
-echo "== fresh install"
-run_install
-check "installer exits 0" '[ "$(cat "$WORK/rc")" = 0 ]'
-check "quickshell tree copied" '[ -f "$FAKE/.config/quickshell/hexin/shell.qml" ]'
-check "quickshell tree matches repo" 'diff -r "$REPO/dotfiles/config/quickshell/hexin" "$FAKE/.config/quickshell/hexin" >/dev/null'
-check "hyprland.lua installed" '[ -f "$FAKE/.config/hypr/hyprland.lua" ]'
-check "hypr lua tree matches repo" 'diff -r "$REPO/dotfiles/config/hypr/hexin" "$FAKE/.config/hypr/hexin" >/dev/null'
-check "settings.json installed" '[ -f "$FAKE/.config/hexin/settings.json" ]'
-check "shipped preset is Hexin" 'grep -q "\"preset\": \"Hexin\"" "$FAKE/.config/hexin/settings.json"'
-check "shipped welcomeSeen is false" 'grep -q "\"welcomeSeen\": false" "$FAKE/.config/hexin/settings.json"'
-check "matugen templates installed" '[ -d "$FAKE/.config/matugen" ]'
-check "helper scripts executable" '[ -x "$FAKE/.local/bin/hexin-theme-sync" ] && [ -x "$FAKE/.local/bin/hexin-matugen-apply" ] && [ -x "$FAKE/.local/bin/hexin-snapshot" ] && [ -x "$FAKE/.local/bin/hexin-diagnostics" ]'
-check "kitty include written" 'grep -q "include hexin-theme.conf" "$FAKE/.config/kitty/kitty.conf"'
-check "xdg-utils requested" 'grep -q "xdg-utils" "$LOG"'
-check "ydotool requested" 'grep -q "ydotool" "$LOG"'
-check "vesktop not installed" '! grep -q "vesktop" "$LOG"'
-check "full update used by default" 'grep -q "pacman -Syu" "$LOG"'
-check "ydotoold user service enabled" 'grep -q "systemctl --user enable --now ydotool.service" "$LOG"'
-check "zen-browser-bin requested" 'grep -q "yay -S --needed --noconfirm.*zen-browser-bin" "$LOG"'
-check "spotlight shipped" '[ -f "$FAKE/.config/quickshell/hexin/modules/panels/Spotlight.qml" ]'
-check "system page shipped" '[ -f "$FAKE/.config/quickshell/hexin/modules/settings/SystemPage.qml" ]'
-check "power page shipped" '[ -f "$FAKE/.config/quickshell/hexin/modules/settings/PowerPage.qml" ]'
-check "desktop widgets shipped" '[ -f "$FAKE/.config/quickshell/hexin/modules/desktop/DesktopWidgets.qml" ]'
-check "system service shipped" '[ -f "$FAKE/.config/quickshell/hexin/services/System.qml" ]'
-check "shipped settings include system + power + desktop" 'grep -q "\"updateIntervalHours\"" "$FAKE/.config/hexin/settings.json" && grep -q "\"batteryWarning\"" "$FAKE/.config/hexin/settings.json" && grep -q "\"showStats\"" "$FAKE/.config/hexin/settings.json"'
-check "bar ships the update pill" 'grep -q "\"showUpdates\"" "$FAKE/.config/hexin/settings.json" && grep -q "id: \"updates\"" "$FAKE/.config/quickshell/hexin/config/BarItems.qml"'
-check "bar ships styles and game mode pill" 'grep -q "\"style\": \"solid\"" "$FAKE/.config/hexin/settings.json" && grep -q "\"showGameMode\"" "$FAKE/.config/hexin/settings.json" && grep -q "id: \"gameMode\"" "$FAKE/.config/quickshell/hexin/config/BarItems.qml"'
-check "gamebar telemetry overlay shipped" '[ -f "$FAKE/.config/quickshell/hexin/modules/panels/GameBar.qml" ] && grep -q "cpuTempC" "$FAKE/.config/quickshell/hexin/services/SysStats.qml" && grep -q "gamebar" "$FAKE/.config/quickshell/hexin/modules/panels/PanelHost.qml"'
-check "launcher visual styles shipped" 'grep -q "\"launcherStyle\": \"list\"" "$FAKE/.config/hexin/settings.json" && grep -q "GridView" "$FAKE/.config/quickshell/hexin/modules/panels/Launcher.qml" && grep -q "Launcher style" "$FAKE/.config/quickshell/hexin/modules/settings/AppsPage.qml"'
-check "monitors lua supports SETTINGS.monitors" 'grep -q "SETTINGS.monitors" "$FAKE/.config/hypr/hexin/20-monitors.lua" && grep -q "\"manageMonitors\"" "$FAKE/.config/hexin/settings.json"'
-check "display mode picker shipped" '[ -f "$FAKE/.config/quickshell/hexin/components/Select.qml" ] && grep -q "Select {" "$FAKE/.config/quickshell/hexin/modules/settings/DisplaysPage.qml" && grep -q "availableModes" "$FAKE/.config/quickshell/hexin/services/Hypr.qml"'
-check "display rotation and mirror controls shipped" 'grep -q "setMonitorTransform" "$FAKE/.config/quickshell/hexin/services/Hypr.qml" && grep -q "setMonitorMirror" "$FAKE/.config/quickshell/hexin/services/Hypr.qml" && grep -q "applyDisplayLayout(\"mirror\")" "$FAKE/.config/quickshell/hexin/modules/settings/DisplaysPage.qml"'
-check "desktop widgets use fractional scale" 'grep -q "readonly property real scale" "$FAKE/.config/quickshell/hexin/modules/desktop/DesktopWidgets.qml"'
-check "ryoku-style wallpaper picker shipped" 'grep -q "pickerLayout" "$FAKE/.config/hexin/settings.json" && grep -q "pickerSort" "$FAKE/.config/hexin/settings.json" && grep -q "handleNavKey" "$FAKE/.config/quickshell/hexin/modules/panels/WallpaperPicker.qml"'
-check "settings json is valid json" 'python3 -m json.tool "$FAKE/.config/hexin/settings.json" >/dev/null'
-check "settings power configured" 'grep -q "\"power\":" "$FAKE/.config/hexin/settings.json" && grep -q "\"gameBoost\"" "$FAKE/.config/hexin/settings.json"'
-check "settings desktop configured" 'grep -q "\"desktop\":" "$FAKE/.config/hexin/settings.json"'
-check "settings system configured" 'grep -q "\"system\":" "$FAKE/.config/hexin/settings.json"'
-check "zero hyprunity references in deliverables" '! grep -riq "hyprunity" "$FAKE/.config/quickshell/hexin" "$FAKE/.config/hypr" "$FAKE/.config/hexin" "$FAKE/.local/bin"'
+mkdir -p "$WORK/home" "$WORK/tmp"
 
-echo "== reinstall over user files"
-mkdir -p "$FAKE/.config/quickshell/hexin/modules/panels"
-echo "// user edit" >"$FAKE/.config/quickshell/hexin/modules/panels/Spotlight.qml"
-echo "old conf" >"$FAKE/.config/hypr/hyprland.conf"
-BEFORE=$(ls -d "$FAKE"/.local/state/hexin/install-backup-* 2>/dev/null | wc -l)
-run_install
-check "reinstall exits 0" '[ "$(cat "$WORK/rc")" = 0 ]'
-check "a new backup folder appeared" '[ "$(ls -d "$FAKE"/.local/state/hexin/install-backup-* 2>/dev/null | wc -l)" -gt "$BEFORE" ]'
-check "edited Spotlight was backed up" 'grep -rq "// user edit" "$FAKE"/.local/state/hexin/install-backup-*/'
-check "hyprland.conf moved aside" '[ ! -f "$FAKE/.config/hypr/hyprland.conf" ]'
-check "hyprland.conf is in the backup" 'grep -rq "old conf" "$FAKE"/.local/state/hexin/install-backup-*/'
-check "Spotlight restored from repo" 'diff -q "$REPO/dotfiles/config/quickshell/hexin/modules/panels/Spotlight.qml" "$FAKE/.config/quickshell/hexin/modules/panels/Spotlight.qml" >/dev/null'
+echo "== shell syntax"
+for script in \
+  "$REPO/installers/shell/install.sh" \
+  "$REPO/installers/shell/hexin-shell-install.sh" \
+  "$REPO/installers/distro/hexin-install.sh"; do
+  if bash -n "$script" 2>"$WORK/syntax.err"; then
+    ok "bash -n $(basename "$script")"
+  else
+    bad "bash -n $(basename "$script"): $(cat "$WORK/syntax.err")"
+  fi
+done
 
-echo "== inside a Hyprland session"
-: >"$LOG"
-run_install inside
-check "session install exits 0" '[ "$(cat "$WORK/rc")" = 0 ]'
-check "hyprctl reload called" 'grep -q "hyprctl reload" "$LOG"'
-check "shell reload requested" 'grep -q "qs ipc -c hexin call shell reload" "$LOG"'
-check "agent daemon restarted" 'grep -q "pkill -f \^python3 .*hexinagentd" "$LOG"'
+echo "== embedded backends"
+if [ ! -x "$REPO/installers/shell/hexin-shell-installer" ]; then
+  (cd "$REPO/installers/shell" && go build -o hexin-shell-installer .)
+fi
+if [ ! -x "$REPO/installers/distro/hexin-installer" ]; then
+  (cd "$REPO/installers/distro" && go build -o hexin-installer .)
+fi
+"$REPO/installers/shell/hexin-shell-installer" --print-backend >"$WORK/shell-backend.sh"
+"$REPO/installers/distro/hexin-installer" --print-backend >"$WORK/distro-backend.sh"
+check "shell binary embeds hexin-shell-install.sh" \
+  'cmp -s "$WORK/shell-backend.sh" "$REPO/installers/shell/hexin-shell-install.sh"'
+check "distro binary embeds hexin-install.sh" \
+  'cmp -s "$WORK/distro-backend.sh" "$REPO/installers/distro/hexin-install.sh"'
 
-echo "== interactive: decline update, backups and AUR"
-: >"$LOG"
-BEFORE=$(ls -d "$FAKE"/.local/state/hexin/install-backup-* 2>/dev/null | wc -l)
-printf 'n\nn\nn\n' | script -qec "env -i HOME='$FAKE' PATH='$STUB:/usr/bin:/bin' SMOKE_LOG='$LOG' TERM=dumb HEXIN_THEMES=0 bash '$REPO/install.sh'" /dev/null >"$WORK/tty.log" 2>&1
-echo $? >"$WORK/rc"
-check "interactive install exits 0" '[ "$(cat "$WORK/rc")" = 0 ]'
-check "declined update runs pacman -S" 'grep -q "pacman -S --needed" "$LOG" && ! grep -q "pacman -Syu" "$LOG"'
-check "declined backups create no folder" '[ "$(ls -d "$FAKE"/.local/state/hexin/install-backup-* 2>/dev/null | wc -l)" -eq "$BEFORE" ]'
-check "declined AUR skips the AUR helper" '! grep -q "yay -S" "$LOG"'
-check "official packages still installed" 'grep -q "pacman -S --needed.*hyprland" "$LOG"'
-check "config still installed without backups" '[ -f "$FAKE/.config/quickshell/hexin/shell.qml" ]'
+echo "== shell installer simulation"
+printf '[options]\nHoldPkg = pacman glibc\n' >"$WORK/pacman.conf"
+cp "$WORK/pacman.conf" "$WORK/pacman.before"
+shell_sim "$WORK/pacman.conf" "$WORK/sim.log" HEXIN_SIM=1
+sim_rc=$?
+check "simulation exits 0" '[ "$sim_rc" -eq 0 ]'
+check "simulation prints steps" 'grep -q "^::step Preflight" "$WORK/sim.log" && grep -q "^::step Installing packages" "$WORK/sim.log"'
+check "simulation installs the Hexin package" 'grep -q "pacman -S --needed --noconfirm.* hexin " "$WORK/sim.log"'
+check "simulation installs the shell stack" 'grep -q "hyprland quickshell hexin" "$WORK/sim.log" && grep -q "cliphist" "$WORK/sim.log"'
+check "simulation leaves pacman.conf alone" 'cmp -s "$WORK/pacman.conf" "$WORK/pacman.before"'
+check "simulation leaves HOME untouched" '[ -z "$(find "$WORK/home" -mindepth 1 -print -quit)" ]'
 
-echo "== system themes"
-SYSTEM="$WORK/system"
-THEME_HOME="$WORK/home-themes"
-mkdir -p "$THEME_HOME"
-printf '#!/bin/sh\necho "sddm $*" >> "$SMOKE_LOG"\nexit 0\n' >"$STUB/sddm"
-printf '#!/bin/sh\necho "plymouth-set-default-theme $*" >> "$SMOKE_LOG"\nexit 0\n' >"$STUB/plymouth-set-default-theme"
-chmod +x "$STUB/sddm" "$STUB/plymouth-set-default-theme"
-: >"$LOG"
-env -i HOME="$THEME_HOME" PATH="$STUB:/usr/bin:/bin" SMOKE_LOG="$LOG" TERM=dumb \
-  HEXIN_THEMES=1 \
-  HEXIN_SDDM_DIR="$SYSTEM/sddm/hexin" \
-  HEXIN_SDDM_CONF="$SYSTEM/sddm.conf.d/hexin-theme.conf" \
-  HEXIN_PLYMOUTH_DIR="$SYSTEM/plymouth/hexin" \
-  HEXIN_PLYMOUTH_REBUILD=0 \
-  bash "$REPO/install.sh" >"$WORK/themes.log" 2>&1
-echo $? >"$WORK/themes.rc"
-check "theme install exits 0" '[ "$(cat "$WORK/themes.rc")" = 0 ]'
-check "SDDM theme copied" '[ -f "$SYSTEM/sddm/hexin/Main.qml" ] && [ -f "$SYSTEM/sddm/hexin/theme.conf" ]'
-check "SDDM selects hexin" 'grep -qx "\[Theme\]" "$SYSTEM/sddm.conf.d/hexin-theme.conf" && grep -qx "Current=hexin" "$SYSTEM/sddm.conf.d/hexin-theme.conf"'
-check "Plymouth theme copied" '[ -f "$SYSTEM/plymouth/hexin/hexin.plymouth" ] && [ -f "$SYSTEM/plymouth/hexin/hexin.script" ]'
-check "Plymouth assets copied" '[ -f "$SYSTEM/plymouth/hexin/logo.png" ] && [ -f "$SYSTEM/plymouth/hexin/field.png" ] && [ -f "$SYSTEM/plymouth/hexin/progress-bg.png" ]'
-check "Plymouth selected without rebuild" 'grep -q "plymouth-set-default-theme hexin$" "$LOG" && ! grep -q "plymouth-set-default-theme -R" "$LOG"'
-check "hexin-plymouth helper installed" '[ -x "$THEME_HOME/.local/bin/hexin-plymouth" ]'
+echo "== Hexin repository contract"
+printf '[options]\nHoldPkg = pacman glibc\n' >"$WORK/pacman.conf"
+shell_sim "$WORK/pacman.conf" "$WORK/repo.log" HEXIN_REPO_DRY_RUN=1
+check "repository dry run completes" '[ -s "$WORK/repo.log" ]'
+check "repository dry run prints the exact block" \
+  'grep -qx "    \[hexin\]" "$WORK/repo.log" && grep -qx "    SigLevel = Optional TrustAll" "$WORK/repo.log" && grep -qx "    Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/\$arch" "$WORK/repo.log"'
+check "repository dry run does not edit the file" 'cmp -s "$WORK/pacman.conf" "$WORK/pacman.before"'
+
+echo "== simulated failure"
+shell_sim "$WORK/pacman.conf" "$WORK/fail.log" HEXIN_SIM=1 HEXIN_DUMMY_FAIL=1
+fail_rc=$?
+check "forced failure exits non-zero" '[ "$fail_rc" -ne 0 ]'
+check "forced failure reports an error" 'grep -q "error:" "$WORK/fail.log"'
+
+echo "== web bootstrap, non-root"
+env -i HOME="$WORK/home" PATH="/usr/bin:/bin" TERM=dumb \
+  bash "$REPO/installers/shell/install.sh" >"$WORK/nonroot.log" 2>&1
+check "bootstrap refuses non-root" '[ $? -ne 0 ] && grep -q "Run the bootstrap as root" "$WORK/nonroot.log"'
+
+echo "== web bootstrap, downloaded binary"
+cat >"$WORK/fake-installer" <<'EOF'
+#!/bin/sh
+printf 'argc=%s\n' "$#" >>"$SMOKE_LOG"
+for arg in "$@"; do printf 'arg=%s\n' "$arg" >>"$SMOKE_LOG"; done
+EOF
+chmod 0755 "$WORK/fake-installer"
+SHA="$(sha256sum "$WORK/fake-installer" | cut -d' ' -f1)"
+run_bootstrap() {
+  local url="$1" sha="$2"
+  shift 2
+  : >"$WORK/commands.log"
+  env -i HOME="$WORK/home" PATH="/usr/bin:/bin" TMPDIR="$WORK/tmp" TERM=dumb \
+    SMOKE_LOG="$WORK/commands.log" HEXIN_INSTALLER_URL="$url" \
+    HEXIN_INSTALLER_SHA256="$sha" \
+    script -qec "unshare -r bash '$REPO/installers/shell/install.sh' $*" /dev/null \
+    >"$WORK/bootstrap.log" 2>&1
+}
+
+if command -v unshare >/dev/null 2>&1 && command -v script >/dev/null 2>&1 &&
+  unshare -r true >/dev/null 2>&1; then
+  run_bootstrap "file://$WORK/fake-installer" "$SHA" "--sim --probe"
+  check "bootstrap runs the downloaded binary" '[ -f "$WORK/commands.log" ] && grep -q "argc=2" "$WORK/commands.log"'
+  check "bootstrap forwards arguments" 'grep -qx "arg=--sim" "$WORK/commands.log" && grep -qx "arg=--probe" "$WORK/commands.log"'
+  check "bootstrap cleans its temporary download" '[ -z "$(find "$WORK/tmp" -mindepth 1 -print -quit)" ]'
+
+  run_bootstrap "file://$WORK/fake-installer" "0000000000000000000000000000000000000000000000000000000000000000" "--sim"
+  bad_rc=$?
+  check "bootstrap rejects a bad checksum" '[ "$bad_rc" -ne 0 ] && grep -q "checksum mismatch" "$WORK/bootstrap.log"'
+else
+  skip "user namespaces or script(1) unavailable"
+fi
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"
-[ "$FAIL" -eq 0 ] || { echo "log: $WORK"; exit 1; }
-rm -rf "$WORK"
+[ "$FAIL" -eq 0 ] || { echo "work dir: $WORK"; trap - EXIT; exit 1; }

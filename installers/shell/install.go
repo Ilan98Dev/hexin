@@ -16,7 +16,40 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const scriptPath = "./hexin-convert.sh"
+// backendSource returns the installation script to run. An external
+// HEXIN_BACKEND or ./hexin-shell-install.sh wins; otherwise the embedded copy
+// is written to a private temporary file. Call the returned cleanup when done.
+func backendSource() (path string, cleanup func(), err error) {
+	if p := strings.TrimSpace(os.Getenv("HEXIN_BACKEND")); p != "" {
+		return p, func() {}, nil
+	}
+	const external = "./hexin-shell-install.sh"
+	if st, err := os.Stat(external); err == nil && st.Mode().IsRegular() {
+		return external, func() {}, nil
+	}
+
+	f, err := os.CreateTemp("", "hexin-shell-install-*.sh")
+	if err != nil {
+		return "", func() {}, err
+	}
+	name := f.Name()
+	cleanup = func() { _ = os.Remove(name) }
+	if _, err := f.Write(embeddedBackend); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", func() {}, err
+	}
+	if err := f.Chmod(0o700); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", func() {}, err
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	return name, cleanup, nil
+}
 
 // config is everything the wizard collects.
 type config struct {
@@ -31,7 +64,7 @@ func b2s(b bool) string {
 	return "0"
 }
 
-// env is the contract with ./hexin-convert.sh.
+// env is the contract with hexin-shell-install.sh.
 func (c config) env() []string {
 	return []string{
 		"HEXIN_USER=" + c.User,
@@ -64,16 +97,12 @@ func waitEvent(ch <-chan installEvent) tea.Cmd {
 	}
 }
 
-func scriptExists() bool {
-	st, err := os.Stat(scriptPath)
-	return err == nil && st.Mode().IsRegular()
-}
-
-// runConvert delegates to ./hexin-convert.sh when present, else simulates.
-// This program never modifies the system itself.
-func runConvert(ctx context.Context, cfg config, forceSim bool, ch chan<- installEvent) {
+// runInstall streams the backend (embedded or external) unless the caller
+// asked for the built-in simulation. This program never modifies the system
+// itself.
+func runInstall(ctx context.Context, cfg config, forceSim bool, ch chan<- installEvent) {
 	defer close(ch)
-	if !forceSim && scriptExists() {
+	if !forceSim {
 		runScript(ctx, cfg, ch)
 		return
 	}
@@ -115,11 +144,18 @@ func parseLine(raw string) installEvent {
 }
 
 func runScript(ctx context.Context, cfg config, ch chan<- installEvent) {
+	path, cleanup, err := backendSource()
+	if err != nil {
+		ch <- installEvent{done: true, err: err}
+		return
+	}
+	defer cleanup()
+
 	var cmd *exec.Cmd
-	if st, err := os.Stat(scriptPath); err == nil && st.Mode()&0o111 != 0 {
-		cmd = exec.CommandContext(ctx, scriptPath)
+	if st, err := os.Stat(path); err == nil && st.Mode()&0o111 != 0 {
+		cmd = exec.CommandContext(ctx, path)
 	} else {
-		cmd = exec.CommandContext(ctx, "bash", scriptPath)
+		cmd = exec.CommandContext(ctx, "bash", path)
 	}
 	cmd.Env = append(os.Environ(), cfg.env()...)
 
@@ -143,11 +179,11 @@ func runScript(ctx context.Context, cfg config, ch chan<- installEvent) {
 		}
 		_, _ = io.Copy(io.Discard, pr)
 	}()
-	err := cmd.Wait()
+	err = cmd.Wait()
 	_ = pw.Close()
 	<-scanned
 	if ctx.Err() != nil {
-		err = errors.New("conversion cancelled — the system may be partly converted; check the backup and snapshot")
+		err = errors.New("installation cancelled — the system may be partly installed; check the backup and snapshot")
 	}
 	ch <- installEvent{done: true, err: err}
 }
@@ -157,14 +193,23 @@ func runScript(ctx context.Context, cfg config, ch chan<- installEvent) {
 type simLine struct{ step, text string }
 
 func pkgsFor(desktop string) []string {
-	base := []string{"base-devel", "git", "networkmanager", "pipewire", "wireplumber"}
+	minimal := []string{
+		"base-devel", "git", "networkmanager",
+		"pipewire", "pipewire-alsa", "pipewire-pulse", "wireplumber",
+		"xdg-desktop-portal", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk",
+		"xdg-utils", "polkit", "gnome-keyring", "libnotify", "upower",
+		"wl-clipboard", "cliphist", "brightnessctl", "grim", "slurp",
+		"ttf-jetbrains-mono-nerd", "noto-fonts", "noto-fonts-emoji",
+		"bluez", "bluez-utils", "pacman-contrib",
+		"hyprland", "quickshell", "hexin",
+		"hypridle", "hyprpolkitagent", "hyprsunset", "hyprpicker",
+		"matugen", "python", "lua", "ydotool", "kitty", "qt6ct", "cava",
+	}
 	switch desktop {
 	case "full":
-		return append(base, "hyprland", "quickshell", "hexin", "brightnessctl",
-			"wl-clipboard", "grim", "slurp", "foot", "kitty", "polkit-gnome",
-			"xdg-utils", "ydotool")
+		return append(minimal, "nautilus", "pavucontrol", "spotify-launcher", "gpu-screen-recorder")
 	case "minimal":
-		return append(base, "hyprland", "quickshell", "hexin", "wl-clipboard", "kitty", "polkit-gnome")
+		return minimal
 	}
 	return []string{"base-devel", "git", "hexin"}
 }
@@ -197,6 +242,9 @@ func simPlan(c config) []simLine {
 		add("AUR helper", "$ git clone https://aur.archlinux.org/paru-bin.git", "$ makepkg -si --noconfirm", "paru installed")
 	}
 	pk := pkgsFor(c.Desktop)
+	if c.Theme && c.Desktop != "bare" {
+		pk = append(pk, "sddm", "plymouth")
+	}
 	add("Installing packages", "$ pacman -S --needed --noconfirm "+strings.Join(pk, " "))
 	for _, n := range pk {
 		add("Installing packages", "installing "+n+" ... done")
@@ -217,7 +265,7 @@ func simPlan(c config) []simLine {
 	}
 	add("Finishing up", "$ systemctl enable --now NetworkManager",
 		"$ systemctl enable --now bluetooth",
-		"Conversion complete — nothing was changed")
+		"Installation complete — nothing was changed")
 	if c.Configs != "skip" {
 		add("Finishing up", "ok: ~/.config/quickshell/hexin/shell.qml",
 			"ok: ~/.config/hypr/hyprland.lua", "ok: ~/.config/hexin/settings.json")
@@ -236,7 +284,7 @@ func runSimulation(ctx context.Context, cfg config, ch chan<- installEvent) {
 	last := ""
 	for i, ln := range plan {
 		if ctx.Err() != nil {
-			ch <- installEvent{done: true, err: errors.New("conversion cancelled")}
+			ch <- installEvent{done: true, err: errors.New("installation cancelled")}
 			return
 		}
 		if i == failAt {

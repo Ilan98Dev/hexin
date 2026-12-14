@@ -8,8 +8,8 @@ Progress, bugs and open work live in **`HANDOFF.md`**, not here.
 **Hexin** is an Arch-based Linux distribution built around a single Hyprland +
 Quickshell desktop. It ships its own shell (bar, launcher, control centre,
 notifications, lock screen, settings app), a Hyprland Lua config, an AI chat
-agent (**HexinAgent**), a Rust CLI (`hexin`), an interactive installer, a
-converter that turns an existing Arch install into Hexin, an SDDM greeter and a
+agent (**HexinAgent**), a Rust CLI (`hexin`), a full-disk installer, a shell
+installer that adds Hexin to an existing Arch install, an SDDM greeter and a
 Plymouth boot splash.
 
 Always write **"Hexin"**, never "Hexin OS".
@@ -25,8 +25,7 @@ This directory is the canonical monorepo. The older standalone repositories
 ├── AGENTS.md                 # this file — stable project facts
 ├── HANDOFF.md                # shared progress log between agents
 ├── README.md                 # monorepo overview
-├── Makefile                  # check / build / package / install targets
-├── install.sh                # shell + theme installer for an existing Arch
+├── Makefile                  # check / build / installer / package / install
 ├── dotfiles/
 │   ├── config/               # → ~/.config (quickshell/hexin, hypr, hexin, matugen)
 │   ├── bin/                  # → ~/.local/bin (hexin-theme-sync, hexin-plymouth, …)
@@ -36,12 +35,13 @@ This directory is the canonical monorepo. The older standalone repositories
 │   ├── hexin-build/          # PKGBUILD + makepkg output (ignored)
 │   └── repo/                 # optional local mirror of the published repo branch
 ├── installers/
-│   ├── distro/               # Go/Bubble Tea full-disk installer + hexin-install.sh
-│   └── shell/                # Go/Bubble Tea Arch→Hexin converter + hexin-convert.sh
+│   ├── distro/               # Go/Bubble Tea full-disk installer (embeds hexin-install.sh)
+│   └── shell/                # hexin-shell-installer (embeds hexin-shell-install.sh)
+│                             # + install.sh, the one-command web bootstrap
 ├── sddm/hexin/               # SDDM greeter (Main.qml, theme.conf, assets)
 ├── plymouth/hexin/           # Plymouth boot splash (hexin.script, PNG sprites)
 ├── assets/                   # wolf master + HexinAgent star
-├── scripts/                  # package, publish, SDDM helpers
+├── scripts/                  # package, installer bundle, publish, SDDM helpers
 └── tests/                    # installer smoke test
 ```
 
@@ -71,10 +71,13 @@ make check                                      # shell syntax, smoke, Go + Rust
 make lint-qml                                   # qmllint every QML file except shell.qml
 make build                                      # Rust CLI + both Go installers
 
-# shell on the current system
-./install.sh
-HEXIN_THEMES=0 ./install.sh                     # skip SDDM/Plymouth integration
-HEXIN_PLYMOUTH_REBUILD=0 ./install.sh           # don't rebuild the initramfs
+# shell on the current system (existing Arch)
+make build
+sudo ./installers/shell/hexin-shell-installer  # embeds hexin-shell-install.sh
+
+# one-command web installer bundle (dist/install.sh + binary + sha256)
+make installer
+HEXIN_INSTALLER_URL=file://$PWD/dist/hexin-shell-installer bash dist/install.sh --sim
 
 # live shell (inside Hyprland)
 qs -c hexin
@@ -84,14 +87,14 @@ qmllint path/to/Changed.qml
 # Rust CLI
 cd hexin-bin/cli && cargo test --locked && cargo clippy --all-targets
 
-# Installer / converter (Go)
+# Installers (Go; both embed their Bash backend)
 cd installers/distro && go build -o hexin-installer . && ./hexin-installer --sim
-cd installers/shell  && go build -o hexin-convert   . && ./hexin-convert --sim
+cd installers/shell  && go build -o hexin-shell-installer . && ./hexin-shell-installer --sim
 HEXIN_SIM_FAIL=1 ./hexin-installer --sim
-HEXIN_DUMMY_FAIL=1 ./hexin-convert --sim
+HEXIN_SIM_FAIL=1 ./hexin-shell-installer --sim
 
 # Package
-./scripts/build-package.sh
+PKGREL=4 ./scripts/build-package.sh
 ./scripts/publish-repo.sh --yes                 # publishes hexin-bin repo branch
 ```
 
@@ -106,7 +109,7 @@ HEXIN_DUMMY_FAIL=1 ./hexin-convert --sim
   SigLevel = Optional TrustAll
   Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/$arch
   ```
-  The converter adds this block to `/etc/pacman.conf`. On the `repo` branch,
+  The shell installer backend adds this block to `/etc/pacman.conf`. On the `repo` branch,
   `hexin.db` / `hexin.files` must be regular gzip copies, never symlinks
   (GitHub raw serves symlink text). Raw branch URLs cache ~300 s; verify new
   publishes through the commit-SHA URL. `repo-add` runs without `-R`.
@@ -117,11 +120,13 @@ HEXIN_DUMMY_FAIL=1 ./hexin-convert --sim
 - **Do not touch** `~/Pictures/Wallpapers`, `~/unityos-iso`, or create ISOs —
   the user owns packaging and ISO builds.
 - **Installer safety:** `--sim` modes and `HEXIN_SIM_FAIL=1` /
-  `HEXIN_DUMMY_FAIL=1` previews must keep working. The full-disk backend
+  `HEXIN_DUMMY_FAIL=1` previews must keep working. The web bootstrap downloads
+  one self-contained binary and runs it as root. The full-disk backend
   requires UEFI, x86_64 and `HEXIN_CONFIRM_ERASE=ERASE`; never bypass that.
 - **`hexin materialize`** asks
   `Do you want to materialize ~/.config/hypr (your changes will be lost)? [y/N]`
-  with **N** default. `--force` must not bypass the question.
+  with **N** default whenever `~/.config/hypr` already exists. `--force` must
+  not bypass the question; a missing tree is created without prompting.
 - **`hexin update`** must always run `hexin materialize --force` last.
 - **Hyprland IPC:** Lua-configured Hyprland rejects `hyprctl keyword`; use
   `hyprctl eval 'hl.config(...)'`, `hl.monitor(...)` or

@@ -334,6 +334,8 @@ run sgdisk --clear \
   "$DISK"
 if command -v partprobe >/dev/null 2>&1; then
   run partprobe "$DISK"
+elif command -v partx >/dev/null 2>&1; then
+  run partx -u "$DISK"
 else
   run udevadm settle
 fi
@@ -426,7 +428,7 @@ SESSION=(
   hyprland quickshell hypridle hyprpolkitagent hyprsunset hyprpicker
   matugen python lua ydotool kitty qt6ct
   cava plymouth
-  greetd greetd-tuigreet
+  sddm
 )
 EXTRA=(nautilus pavucontrol spotify-launcher gpu-screen-recorder)
 
@@ -453,9 +455,9 @@ progress 50
 # Word splitting is intentional: these are space-separated lists.
 if [ -n "$EXTRA_PKG_FILES" ]; then
   step "Installing local packages"
-  printf '$ pacstrap -K %s %s\n' "$ROOT" "$EXTRA_PKG_FILES"
+  printf '$ pacstrap -K -U %s %s\n' "$ROOT" "$EXTRA_PKG_FILES"
   # shellcheck disable=SC2086
-  pacstrap -K "$ROOT" $EXTRA_PKG_FILES
+  pacstrap -K -U "$ROOT" $EXTRA_PKG_FILES
 fi
 if [ -n "$EXTRA_PKGS" ]; then
   step "Installing extra packages"
@@ -483,6 +485,22 @@ HEXIN_REPO_URL="${HEXIN_REPO_URL:-https://raw.githubusercontent.com/Ilan98Dev/he
 if [ -f "$ROOT/etc/pacman.conf" ] && ! grep -qE '^[[:space:]]*\[hexin\][[:space:]]*$' "$ROOT/etc/pacman.conf"; then
   printf '\n[hexin]\nSigLevel = Optional TrustAll\nServer = %s\n' "$HEXIN_REPO_URL" >>"$ROOT/etc/pacman.conf"
   printf '  added the [hexin] repository to %s/etc/pacman.conf\n' "$ROOT"
+fi
+
+# The theme and the shipped configs live in the hexin package. Prefer a local
+# package from the ISO, then fall back to the [hexin] repository.
+if [ "$DESKTOP" != "bare" ]; then
+  if arch-chroot "$ROOT" pacman -Q hexin >/dev/null 2>&1; then
+    printf '  the hexin package is already installed\n'
+  else
+    step "Installing the Hexin package"
+    if arch-chroot "$ROOT" pacman -Sy --noconfirm; then
+      arch-chroot "$ROOT" pacman -S --needed --noconfirm hexin ||
+        warn "could not install hexin from [hexin]; ship it as a local package"
+    else
+      warn "could not sync the target package databases; ship hexin as a local package"
+    fi
+  fi
 fi
 
 # ── chroot configuration ──────────────────────────────────────────────
@@ -555,7 +573,12 @@ fi
 mkinitcpio -P
 
 # Bootloader
-bootctl install
+if [ -d /sys/firmware/efi/efivars ]; then
+  bootctl install
+else
+  warn "efivars are unavailable; installing systemd-boot without EFI variables"
+  bootctl --no-variables install
+fi
 install -d -m 0755 /boot/loader/entries
 cat >/boot/loader/loader.conf <<EOF
 default  hexin.conf
@@ -571,10 +594,15 @@ for f in /boot/intel-ucode.img /boot/amd-ucode.img; do
   fi
 done
 
+SPLASH=""
+if [ -f /usr/lib/initcpio/install/plymouth ]; then
+  SPLASH=" splash"
+fi
+
 if [ "$HEXIN_LUKS" = 1 ]; then
-  OPTIONS="cryptdevice=UUID=${HEXIN_LUKS_UUID}:cryptroot root=/dev/mapper/cryptroot rw rootflags=subvol=@ quiet loglevel=3"
+  OPTIONS="cryptdevice=UUID=${HEXIN_LUKS_UUID}:cryptroot root=/dev/mapper/cryptroot rw rootflags=subvol=@ quiet${SPLASH} loglevel=3"
 else
-  OPTIONS="root=UUID=${HEXIN_ROOT_UUID} rw rootflags=subvol=@ quiet loglevel=3"
+  OPTIONS="root=UUID=${HEXIN_ROOT_UUID} rw rootflags=subvol=@ quiet${SPLASH} loglevel=3"
 fi
 
 {
@@ -591,16 +619,9 @@ systemctl enable bluetooth.service || warn "could not enable bluetooth"
 systemctl enable fstrim.timer || warn "could not enable fstrim.timer"
 
 if [ "$HEXIN_DESKTOP" != "bare" ]; then
-  install -d -m 0755 /etc/greetd
-  cat >/etc/greetd/config.toml <<EOF
-[terminal]
-vt = 1
-
-[default_session]
-command = "tuigreet --time --remember --cmd Hyprland"
-user = "greetd"
-EOF
-  systemctl enable greetd.service || warn "could not enable greetd"
+  install -d -m 0755 /etc/sddm.conf.d
+  printf '[Theme]\nCurrent=hexin\n' >/etc/sddm.conf.d/hexin-theme.conf
+  systemctl enable sddm.service || warn "could not enable sddm"
 fi
 
 # ydotool user unit: systemctl --user does not work in a chroot
@@ -681,7 +702,23 @@ if [ -n "$PAYLOAD_DIR" ]; then
     mv "$HYPR/hyprland.conf" "$HYPR/hyprland.conf.hexin-backup"
     warn "moved hyprland.conf aside (Hexin uses hyprland.lua)"
   fi
+elif [ -d "$ROOT/usr/share/hexin/configs" ] && [ "$DESKTOP" != "bare" ]; then
+  if arch-chroot "$ROOT" /bin/bash -c 'command -v hexin' >/dev/null 2>&1; then
+    printf '$ hexin materialize --src /usr/share/hexin/configs\n'
+    arch-chroot "$ROOT" env HOME="/home/$HEXIN_USER" \
+      hexin materialize --force --no-reload \
+      --src /usr/share/hexin/configs --bin-src /usr/share/hexin/bin ||
+      warn "hexin materialize failed; run it again after the first boot"
+  else
+    warn "the hexin package is not installed in the target, so its configs were not materialized"
+    warn "add the hexin package with HEXIN_EXTRA_PKGS or HEXIN_EXTRA_PKG_FILES"
+  fi
+elif [ "$DESKTOP" != "bare" ]; then
+  warn "no dotfiles payload found; the desktop packages are installed but the Hexin configs are not"
+  warn "set HEXIN_PAYLOAD_DIR (a directory with config/ and bin/) or HEXIN_PAYLOAD_TAR"
+fi
 
+if [ "$DESKTOP" != "bare" ]; then
   # kitty only reads the generated palette when its config includes it.
   KITTY="$ROOT/home/$HEXIN_USER/.config/kitty"
   install -d -m 0755 "$KITTY"
@@ -697,28 +734,12 @@ if [ -n "$PAYLOAD_DIR" ]; then
     "$ROOT/home/$HEXIN_USER/.config/gtk-3.0" \
     "$ROOT/home/$HEXIN_USER/.config/gtk-4.0"
 
-  # Honest checks about the payload itself. Packaging is the ISO maintainer's
-  # job, but a stale tree is the most common reason the desktop fails to start.
   if [ "$GPU" = "nvidia" ]; then
     envfile="$ROOT/home/$HEXIN_USER/.config/hypr/hexin/30-environment.lua"
     if [ -f "$envfile" ] && grep -q 'AQ_NO_MODIFIERS' "$envfile"; then
       warn "the desktop config sets AQ_NO_MODIFIERS (Intel-only); review it on NVIDIA"
     fi
   fi
-elif [ -d "$ROOT/usr/share/hexin/configs" ] && [ "$DESKTOP" != "bare" ]; then
-  if arch-chroot "$ROOT" /bin/bash -c 'command -v hexin' >/dev/null 2>&1; then
-    printf '$ hexin materialize --src /usr/share/hexin/configs\n'
-    arch-chroot "$ROOT" env HOME="/home/$HEXIN_USER" \
-      hexin materialize --force --no-reload \
-      --src /usr/share/hexin/configs --bin-src /usr/share/hexin/bin ||
-      warn "hexin materialize failed; run it again after the first boot"
-  else
-    warn "the hexin package is not installed in the target, so its configs were not materialized"
-    warn "add the hexin package with HEXIN_EXTRA_PKGS or HEXIN_EXTRA_PKG_FILES"
-  fi
-elif [ "$DESKTOP" != "bare" ]; then
-  warn "no dotfiles payload found; the desktop packages are installed but the Hexin configs are not"
-  warn "set HEXIN_PAYLOAD_DIR (a directory with config/ and bin/) or HEXIN_PAYLOAD_TAR"
 fi
 
 chown -R "$HEXIN_USER:$HEXIN_USER" "$ROOT/home/$HEXIN_USER"

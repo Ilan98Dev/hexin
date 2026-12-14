@@ -151,8 +151,9 @@ func (m *model) caret() bool { return (m.now.UnixMilli()/530)%2 == 0 }
 func (m *model) enabled(s step) bool { return s != stLuksPass || m.luks }
 
 // simulation reports whether this run will not touch a disk: either --sim was
-// passed, the backend is only doing a dry run, or no backend script is available.
-func (m *model) simulation() bool { return m.forceSim || dryRun() || !scriptExists() }
+// passed or the backend is only doing a dry run. The backend itself is always
+// available because it is embedded in the binary.
+func (m *model) simulation() bool { return m.forceSim || dryRun() }
 
 func (m *model) goStep(s step) {
 	m.step = s

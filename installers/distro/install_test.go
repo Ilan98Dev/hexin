@@ -119,7 +119,7 @@ func TestSimulationPlanMatchesTheBackend(t *testing.T) {
 	body := b.String()
 	for _, want := range []string{
 		"cryptsetup luksFormat", "arch-chroot", "genfstab", "bootctl",
-		"chown -R hexin:hexin", "systemctl enable greetd",
+		"chown -R hexin:hexin", "systemctl enable sddm",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("simulation plan is missing %q", want)

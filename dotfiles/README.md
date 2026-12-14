@@ -79,7 +79,7 @@ commands, install packages and diagnose crashes — always behind an approval ca
 - A PipeWire session, NetworkManager, BlueZ and UPower for the bar indicators
 - A Nerd Font for the icon glyphs (the default is JetBrainsMono Nerd Font)
 
-`install.sh` installs all of this for you. The full list:
+`hexin-shell-installer` installs all of this for you. The full list:
 
 | Official repositories | AUR |
 |---|---|
@@ -105,25 +105,30 @@ browser (`zen-browser`) and cursor theme will be missing.
 
 ```bash
 git clone https://github.com/Ilan98Dev/Hexin.git
-cd Hexin
-./install.sh
+cd Hexin/installers/shell
+go build -o hexin-shell-installer .
+sudo ./hexin-shell-installer
 ```
+
+Or use the hosted bootstrap: `curl -fsSL https://hexin.dev/install.sh | sudo
+bash`. The single Go binary embeds the Bash backend, so nothing else has to be
+downloaded.
 
 The installer:
 
-1. checks that it is running on Arch Linux / x86_64, as a normal user;
-2. asks whether to run a full system update (`pacman -Syu`) or just install the
-   packages (`pacman -S`), whether to back up the files it replaces, and whether
-   to install the optional AUR packages;
-3. installs the official packages with `pacman`, then the AUR packages with
-   `yay` or `paru` if you said yes and one is available;
-4. copies the configs into `~/.config` and the helper scripts into `~/.local/bin`;
-5. moves anything it replaces into
-   `~/.local/state/hexin/install-backup-<timestamp>` (or deletes it if you
-   declined the backup);
-6. adds the palette include to `~/.config/kitty/kitty.conf`;
-7. enables `NetworkManager`, `bluetooth` and the user `ydotool.service` (adding
-   you to the `input` group if needed), reloads Hyprland and starts the shell.
+1. checks that it is running on Arch Linux / x86_64 and finds your user;
+2. asks for the desktop profile (`full`, `minimal`, `bare`), whether to update
+   first, create a Btrfs safety snapshot, select the Hexin themes, and install
+   the optional AUR helper;
+3. adds the `[hexin]` repository, installs the official packages with `pacman`,
+   then the AUR packages with `paru`/`yay` if requested;
+4. backs up your current `~/.config/{hypr,quickshell/hexin,hexin,matugen}` and
+   runs `hexin materialize` (`--force --no-reload` after a backup) to lay down
+   the configs and helpers;
+5. adds the palette include to `~/.config/kitty/kitty.conf`;
+6. enables `NetworkManager`, `bluetooth` and the user `ydotool.service`, and
+   selects the Hexin SDDM greeter and Plymouth splash when themes were chosen;
+7. runs `hexin doctor` and reports anything still missing.
 
 It **never touches your wallpaper folder**. The default wallpaper is bundled with
 the shell; Settings → Wallpaper points at `~/Pictures/Wallpapers` only when you
@@ -320,7 +325,7 @@ qs ipc -c hexin call shell reload | lock
 ## Project structure
 
 ```
-install.sh                         installer (Arch / x86_64)
+installers/shell/hexin-shell-installer  shell installer (Arch / x86_64)
 tests/install-smoke.sh             installer test (stubbed, changes nothing)
 dotfiles/
 ├── bin/

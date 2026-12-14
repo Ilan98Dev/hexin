@@ -194,7 +194,7 @@ func runCheck(i int, s sysinfo) check {
 		if s.IsArch {
 			c.st, c.detail = ckPass, s.Distro
 		} else {
-			c.st, c.detail = ckFail, s.Distro+" — Hexin conversion needs Arch or an Arch derivative"
+			c.st, c.detail = ckFail, s.Distro+" — Hexin installation needs Arch or an Arch derivative"
 		}
 	case 1:
 		if s.Sample {

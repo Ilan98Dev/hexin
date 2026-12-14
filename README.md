@@ -14,8 +14,8 @@
 
 This is the Hexin monorepo. It replaces the older split between
 `Hyprunity`, `hexin-bin`, `hexin-installer`, `hexin-shell-installer` and the
-loose `sddm/` directory. Every component needed to install, convert, theme and
-package the desktop lives here.
+loose `sddm/` directory. Every component needed to install, theme and package
+the desktop lives here.
 
 ## Layout
 
@@ -25,12 +25,12 @@ package the desktop lives here.
 | `dotfiles/bin/` | Helper scripts copied to `~/.local/bin` (`hexin-theme-sync`, `hexin-snapshot`, `hexin-plymouth`, …) |
 | `hexin-bin/cli/` | Rust CLI: `hexin materialize`, `update`, `doctor`, `backup`, `restore` |
 | `hexin-bin/hexin-build/` | `PKGBUILD` used to build the `hexin` pacman package |
-| `installers/distro/` | Go/Bubble Tea full-disk installer and its Bash backend |
-| `installers/shell/` | Go/Bubble Tea Arch → Hexin converter and its Bash backend |
+| `installers/distro/` | Go/Bubble Tea full-disk installer with an embedded Bash backend |
+| `installers/shell/` | `hexin-shell-installer` plus `install.sh`, the one-command web bootstrap |
 | `sddm/hexin/` | SDDM greeter theme (clock, account, password field, session picker) |
 | `plymouth/hexin/` | Plymouth boot splash (wolf mark, LUKS password field, boot progress) |
 | `assets/` | The main wolf mark and the HexinAgent star |
-| `scripts/` | Package, repository and system-theme helpers |
+| `scripts/` | Package, web-installer bundle, repository and system-theme helpers |
 | `tests/` | Installer smoke test |
 
 ## Quick start
@@ -38,20 +38,29 @@ package the desktop lives here.
 ### Install the desktop on an existing Arch system
 
 ```bash
-./install.sh
+cd installers/shell
+go build -o hexin-shell-installer .
+sudo ./hexin-shell-installer
 ```
 
-The installer checks the platform, installs the packages the shell needs, backs
-up the files it replaces, copies `dotfiles/config` into `~/.config` and
-`dotfiles/bin` into `~/.local/bin`, and — when SDDM or Plymouth is already
-installed — lays down the matching Hexin theme and selects it. It never touches
-your wallpaper folder.
+The installer checks the platform, adds the `[hexin]` repository, installs the
+packages the shell needs, backs up the files it replaces, and lays down the
+Hexin configs, SDDM greeter and Plymouth splash. It never touches your wallpaper
+folder.
 
-Useful switches (environment):
+The Go binary embeds the Bash backend, so a single downloaded file is enough.
+The hosted bootstrap is:
 
 ```bash
-HEXIN_THEMES=0 ./install.sh              # skip SDDM/Plymouth integration
-HEXIN_PLYMOUTH_REBUILD=0 ./install.sh    # set the splash without rebuilding the initramfs
+curl -fsSL https://hexin.dev/install.sh | sudo bash
+curl -fsSL https://hexin.dev/install.sh | sudo bash -s -- --sim   # preview
+```
+
+It checks Arch/x86_64, downloads `hexin-shell-installer`, verifies its bundled
+SHA-256 and runs it. Build the two files to upload with:
+
+```bash
+make installer      # dist/install.sh + dist/hexin-shell-installer
 ```
 
 ### Install Hexin from scratch
@@ -63,17 +72,7 @@ cd installers/distro
 go build -o hexin-installer .
 ./hexin-installer --sim                # safe UI preview, nothing is written
 HEXIN_SIM_FAIL=1 ./hexin-installer --sim
-sudo ./hexin-installer                 # runs ./hexin-install.sh
-```
-
-### Convert an existing Arch install
-
-```bash
-cd installers/shell
-go build -o hexin-convert .
-./hexin-convert --sim                  # safe preview
-HEXIN_DUMMY_FAIL=1 ./hexin-convert --sim
-sudo ./hexin-convert                   # needs root for the pacman repo
+sudo ./hexin-installer                 # runs the embedded hexin-install.sh
 ```
 
 Both backends keep the `--sim` / failure-preview contract. See
@@ -159,6 +158,7 @@ Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/$arch
 make check        # shell syntax, installer smoke test, Go tests, Rust tests
 make lint-qml     # qmllint every shell QML file except shell.qml
 make build        # Rust CLI + both Go installers
+make installer    # web installer bundle in dist/
 make package      # build the pacman package
 ```
 
@@ -184,8 +184,8 @@ More detail:
 - Do not touch `~/unityos-iso` or create ISOs; the user owns packaging and ISO builds.
 - Always write **Hexin**, never “Hexin OS”.
 - Keep the `[hexin]` pacman block above unchanged.
-- `hexin materialize` must keep asking before replacing `~/.config/hypr`
-  (`[y/N]`, default **N**); `--force` must not bypass that prompt.
+- `hexin materialize` must keep asking before replacing an existing
+  `~/.config/hypr` (`[y/N]`, default **N**); `--force` must not bypass it.
 - `hexin update` must always run `hexin materialize --force` last.
 
 ## License

@@ -19,7 +19,10 @@ hexin-bin/repo/x86_64/*.files.tar.gz.old
 
 # Go binaries built by hand / make build
 installers/distro/hexin-installer
-installers/shell/hexin-convert
+installers/shell/hexin-shell-installer
+
+# Web installer bundle
+/dist/
 
 # Editors and local scratch
 *.swp

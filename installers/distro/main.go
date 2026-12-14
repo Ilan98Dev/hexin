@@ -1,8 +1,9 @@
 // Command hexin-installer is the terminal installer for Hexin.
 //
-// It collects a configuration through a wizard, then either streams the output
-// of ./hexin-install.sh (when present) or runs a built-in simulation. It never
-// runs destructive disk commands itself.
+// It collects a configuration through a wizard, then streams the bundled
+// hexin-install.sh backend (or an external HEXIN_BACKEND). The backend is
+// compiled into this binary, so the live ISO only needs hexin-installer and its
+// payload.
 package main
 
 import (
@@ -14,8 +15,17 @@ import (
 )
 
 func main() {
-	sim := flag.Bool("sim", false, "always run the built-in simulation, even if ./hexin-install.sh exists")
+	sim := flag.Bool("sim", false, "run the built-in simulation instead of the real backend")
+	printBackend := flag.Bool("print-backend", false, "write the embedded backend script to stdout and exit")
 	flag.Parse()
+
+	if *printBackend {
+		if _, err := os.Stdout.Write(embeddedBackend); err != nil {
+			fmt.Fprintln(os.Stderr, "hexin-installer:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	p := tea.NewProgram(newModel(*sim))
 	if _, err := p.Run(); err != nil {

@@ -24,7 +24,7 @@ func (m *model) View() tea.View {
 	}
 	v := tea.NewView(out)
 	v.AltScreen = true
-	v.WindowTitle = "Hexin Converter"
+	v.WindowTitle = "Hexin Setup"
 	return v
 }
 
@@ -35,10 +35,10 @@ func (m *model) viewWelcome() string {
 		for _, l := range m.wordmarkLines() {
 			lines = append(lines, center(l, cw))
 		}
-		sub := "C  O  N  V  E  R  T  E  R"
+		sub := "I  N  S  T  A  L  L  E  R"
 		lines = append(lines, "", center(paint(cDim, sub), cw))
 	} else {
-		lines = append(lines, center(m.compactMark()+paint(cDim, " converter"), cw))
+		lines = append(lines, center(m.compactMark()+paint(cDim, " installer"), cw))
 	}
 	lines = append(lines, "")
 	tag := paint(cDim, "Your Arch") + paint(cFaint, " → ") + paint(cPurple, "Hyprland + Quickshell") + paint(cFaint, " · ") + paint(cOrange, "HexinAgent")
@@ -64,7 +64,7 @@ func (m *model) viewWelcome() string {
 	}
 	if os.Geteuid() != 0 {
 		lines = append(lines, "")
-		for _, l := range wordWrap("Run with sudo so the converter can add the Hexin package repository.", pw) {
+		for _, l := range wordWrap("Run with sudo so the installer can add the Hexin package repository.", pw) {
 			lines = append(lines, center(paint(cDim, l), cw))
 		}
 	}
@@ -73,7 +73,7 @@ func (m *model) viewWelcome() string {
 }
 
 func (m *model) header(cw int) []string {
-	title := m.compactMark() + paint(cDim, "  converter")
+	title := m.compactMark() + paint(cDim, "  installer")
 	if m.h < 20 {
 		return []string{clip(title, cw)}
 	}
@@ -131,7 +131,7 @@ func (m *model) hint(w int) string {
 		if m.reviewPhase == 0 {
 			return keys(w, kv{"←→", "yes/no"}, kv{"enter", "confirm"}, nav)
 		}
-		return keys(w, kv{"enter", "start conversion"}, kv{"esc", "back"})
+		return keys(w, kv{"enter", "start installation"}, kv{"esc", "back"})
 	}
 }
 
@@ -157,7 +157,7 @@ func (m *model) stepBody(iw int) []string {
 // ── Step bodies ────────────────────────────────────────────────────────────
 
 func (m *model) checkLines(iw int) []string {
-	lines := []string{paint(cDim, "Checking this system is ready to convert."), ""}
+	lines := []string{paint(cDim, "Checking whether this system is ready for Hexin."), ""}
 	for _, c := range m.checks {
 		var icon string
 		switch {
@@ -188,7 +188,7 @@ func (m *model) checkLines(iw int) []string {
 	case !m.checksDone():
 		lines = append(lines, paint(cDim, "Running checks…"))
 	case m.checksFailed() > 0:
-		lines = append(lines, paint(cRed, fmt.Sprintf("✗ %d check(s) failed — conversion cannot continue.", m.checksFailed())))
+		lines = append(lines, paint(cRed, fmt.Sprintf("✗ %d check(s) failed — installation cannot continue.", m.checksFailed())))
 	default:
 		lines = append(lines, paint(cGreen, "✓ ")+paint(cDim, "Ready. Press Enter to continue."))
 	}
@@ -251,7 +251,7 @@ func (m *model) optionLines(iw int) []string {
 		{"Hexin login & boot theme", "Hexin splash screen and login screen styling.", m.theme, true},
 		{"Install AUR helper (paru)", "Needed for AUR-only Hexin packages.", m.aur, true},
 	}
-	lines := []string{clip(paint(cDim, "Fine-tune the conversion."), iw), ""}
+	lines := []string{clip(paint(cDim, "Fine-tune the installation."), iw), ""}
 	for i, r := range rows {
 		sel := i == m.optRow
 		l := paint(cText, padRight(r.name, lw))
@@ -283,10 +283,10 @@ func (m *model) reviewLines(iw int) []string {
 			lines = append(lines, paint(cText, l))
 		}
 		tick := ""
-		if m.erase.val == "CONVERT" {
+		if m.erase.val == "INSTALL" {
 			tick = " " + paint(cGreen, "✓")
 		}
-		lines = append(lines, "", paint(cDim, "Type CONVERT to continue:"),
+		lines = append(lines, "", paint(cDim, "Type INSTALL to continue:"),
 			paint(cOrange, "› ")+m.erase.view(m.caret(), iw-4)+tick, "")
 		if m.errMsg != "" {
 			lines = append(lines, paint(cRed, "✗ "+m.errMsg))
@@ -318,7 +318,7 @@ func (m *model) reviewLines(iw int) []string {
 		}
 		return "  " + paint(cDim, label) + " "
 	}
-	return append(lines, paint(cText, "Convert this system?  ")+opt("Yes", m.confirmYes)+opt("No", !m.confirmYes))
+	return append(lines, paint(cText, "Install Hexin on this system?  ")+opt("Yes", m.confirmYes)+opt("No", !m.confirmYes))
 }
 
 // ── Run + result ───────────────────────────────────────────────────────────
@@ -326,7 +326,7 @@ func (m *model) reviewLines(iw int) []string {
 func (m *model) viewInstall() string {
 	cw := min(m.w, 100)
 	iw := cw - 4
-	title := "Converting to Hexin"
+	title := "Installing Hexin"
 	if m.simulated {
 		title += " (simulation)"
 	}
@@ -360,17 +360,17 @@ func (m *model) viewResult() string {
 	var title string
 	var lines []string
 	if m.failed {
-		title = "Conversion failed"
-		lines = []string{paintBold(cRed, "✗ The conversion did not finish."), ""}
+		title = "Installation failed"
+		lines = []string{paintBold(cRed, "✗ The installation did not finish."), ""}
 		lines = append(lines, paintAll(cText, wordWrap(m.failMsg, iw))...)
 		lines = append(lines, "", paint(cDim, "Last output:"))
 		lines = append(lines, logLines(m.log, min(8, max(2, m.h-20)), iw)...)
 		lines = append(lines, "")
-		for _, l := range wordWrap("The system may be partly converted. Check ~/.hexin-backup and your snapshot if you need to roll back.", iw) {
+		for _, l := range wordWrap("The system may be partly installed. Check ~/.hexin-backup and your snapshot if you need to roll back.", iw) {
 			lines = append(lines, paint(cDim, l))
 		}
 	} else {
-		title = "Conversion complete"
+		title = "Installation complete"
 		head := "✓ This system is now Hexin."
 		if m.simulated {
 			title = "Simulation complete"

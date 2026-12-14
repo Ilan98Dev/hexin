@@ -3,7 +3,8 @@
 Terminal installer for **Hexin** (Arch-based · Hyprland + Quickshell · HexinAgent).
 Built with Bubble Tea v2, Lip Gloss v2, `sahilm/fuzzy` and `harmonica`.
 
-The Go program is the front-end. All disk work lives in `hexin-install.sh`.
+The Go program is the front-end. The disk work lives in `hexin-install.sh`,
+which is embedded into the binary at build time.
 
 ## Build & run
 
@@ -11,10 +12,13 @@ The Go program is the front-end. All disk work lives in `hexin-install.sh`.
     go build -o hexin-installer .
     ./hexin-installer --sim                     # safe UI preview, nothing is written
     HEXIN_SIM_FAIL=1 ./hexin-installer --sim    # preview the failure screen
-    ./hexin-installer                           # runs ./hexin-install.sh when present
+    ./hexin-installer                           # runs the embedded backend
+    ./hexin-installer --print-backend > /tmp/hexin-install.sh   # inspect the backend
 
 `HEXIN_BACKEND=/path/to/hexin-install.sh` points the front-end at a backend that
-does not sit beside the binary (useful on the ISO).
+does not sit beside the binary (useful while developing the script). Otherwise
+the binary is self-contained; the ISO only needs `hexin-installer` plus its
+payload.
 
 ## Wizard
 
@@ -30,11 +34,12 @@ does not sit beside the binary (useful on the ISO).
 The installer always installs the full Hexin desktop. The backend still accepts
 `HEXIN_DESKTOP=minimal|bare` when run by hand, but the front-end never sets it.
 
-Desktop installs include `plymouth`. If the `hexin` package is present (the
-usual ISO payload), the backend selects `/usr/share/plymouth/themes/hexin`
-before generating the initramfs. Pass the package with
-`HEXIN_EXTRA_PKG_FILES` or `HEXIN_EXTRA_PKGS=hexin` if your payload does not
-already include it.
+Desktop installs include `plymouth` and `sddm`. After `pacstrap` the backend
+adds the `[hexin]` repository to the target, installs the `hexin` package when
+possible, selects `/usr/share/plymouth/themes/hexin` before generating the
+initramfs, writes the Hexin SDDM theme selection, and adds `splash` to the
+kernel command line when the Plymouth hook is present. Pass the package with
+`HEXIN_EXTRA_PKG_FILES` or `HEXIN_EXTRA_PKGS=hexin` if your ISO is offline.
 
 The disk step shows the model, serial and flags (`LIVE MEDIA`, `removable`,
 `mounted`). A real install refuses the live medium and mounted disks.
@@ -88,20 +93,23 @@ closes LUKS.
 
 Preflight (UEFI, x86_64, Arch, tools, disk identity) → GPT with a 1 GiB ESP →
 optional LUKS2 → `mkfs.fat` + `mkfs.btrfs` + `@ @home @log @pkg` (`@snapshots`) →
-mounts + swapfile → `pacstrap` → `genfstab` → `arch-chroot` (locale, keymap,
-hostname, user, sudo, `mkinitcpio`, systemd-boot, services, greetd) → dotfiles →
-cleanup. The trap unmounts on failure or cancellation.
+mounts + swapfile → `pacstrap` → `genfstab` → add `[hexin]` and install the
+`hexin` package → `arch-chroot` (locale, keymap, hostname, user, sudo,
+`mkinitcpio`, systemd-boot, services, SDDM) → dotfiles → cleanup. The trap
+unmounts on failure or cancellation. `bootctl install` uses `--no-variables`
+when efivars are unavailable (containers and offline builds).
 
-The `extras` payload is installed from `HEXIN_PAYLOAD_DIR`/`HEXIN_PAYLOAD_TAR`
-when set. Otherwise the backend uses the `hexin` package's
-`/usr/share/hexin/configs` via `hexin materialize --no-reload`. If neither
-exists, the packages are installed and a warning explains that the desktop
-configs are missing.
+The dotfiles come from `HEXIN_PAYLOAD_DIR`/`HEXIN_PAYLOAD_TAR` when set.
+Otherwise the backend uses the `hexin` package's `/usr/share/hexin/configs`
+via `hexin materialize --force --no-reload`. If neither exists, the packages
+are installed and a warning explains that the desktop configs are missing.
 
 Local packages can be pulled in with `HEXIN_EXTRA_PKGS` (repo names) and
-`HEXIN_EXTRA_PKG_FILES` (paths to `.pkg.tar.zst`). The latter is the clean way
-to install the `hexin` CLI and prebuilt AUR packages without a network helper.
-The backend checks every listed file before it touches the disk.
+`HEXIN_EXTRA_PKG_FILES` (paths to `.pkg.tar.zst`). The latter installs through
+`pacstrap -U`, so an offline ISO can ship `hexin` and the prebuilt AUR packages
+without a helper. The same files are auto-detected in
+`/run/hexin/packages/*.pkg.tar.zst`. The backend checks every listed file before
+it touches the disk.
 
 ### ISO conventions
 
@@ -123,25 +131,31 @@ Payload layout:
 ## Testing
 
 `--sim` only exercises the UI. A real test needs a VM: create a disk, boot the
-ISO with OVMF, install to the virtual disk, then reboot and check greetd →
+ISO with OVMF, install to the virtual disk, then reboot and check SDDM →
 Hyprland → bar → theme → audio/network. Never run the real backend against the
 host disk.
 
 On a machine that is not the live ISO, a non-destructive backend check is:
 
     HEXIN_DRY_RUN=1 HEXIN_DISK=/dev/nvme0n1 HEXIN_HOST=hexin HEXIN_USER=hexin \
-      ./hexin-install.sh
+      ./hexin-installer --print-backend > /tmp/hexin-install.sh
+    HEXIN_DRY_RUN=1 HEXIN_DISK=/dev/nvme0n1 HEXIN_HOST=hexin HEXIN_USER=hexin \
+      bash /tmp/hexin-install.sh
 
 ## Packaging (left to the ISO maintainer)
 
 The installer expects the ISO to provide:
 
 - `sgdisk`, `dosfstools`, `btrfs-progs`, `cryptsetup`, `arch-install-scripts`,
-  `pacman`, `networkmanager`/`iwd`, and `git`
-- this binary and `hexin-install.sh`
+  `parted` (`partprobe`; `partx` from util-linux is the fallback), `pacman`,
+  `networkmanager`/`iwd`, and `git`
+- this single self-contained binary (the backend is embedded); extract it with
+  `--print-backend` if you prefer to ship the script separately
 - a dotfiles payload (`HEXIN_PAYLOAD_DIR`/`HEXIN_PAYLOAD_TAR`) or the `hexin`
-  package with `/usr/share/hexin/configs`
-- optionally prebuilt AUR packages (zen-browser, Bibata cursor, adw-gtk3)
+  package with `/usr/share/hexin/configs`. The package is enough; the backend
+  materializes it in the chroot.
+- optionally prebuilt AUR packages (zen-browser, Bibata cursor, adw-gtk3) and a
+  local `hexin` package for offline installs
 
 The backend writes the Hexin package repository into the installed system's
 `/etc/pacman.conf`, so upgrades work without a reinstall:

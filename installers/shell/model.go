@@ -375,10 +375,10 @@ func (m *model) reviewKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.reviewPhase = 0
 		m.startReveal()
 	case "enter":
-		if m.erase.val == "CONVERT" {
-			return m.startConvert()
+		if m.erase.val == "INSTALL" {
+			return m.startInstall()
 		}
-		m.errMsg = "type CONVERT in capitals to continue"
+		m.errMsg = "type INSTALL in capitals to continue"
 	default:
 		m.erase.key(msg)
 		m.errMsg = ""
@@ -386,9 +386,9 @@ func (m *model) reviewKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// ── Conversion lifecycle ───────────────────────────────────────────────────
+// ── Installation lifecycle ───────────────────────────────────────────────────
 
-func (m *model) startConvert() tea.Cmd {
+func (m *model) startInstall() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.events = make(chan installEvent, 64)
@@ -396,10 +396,10 @@ func (m *model) startConvert() tea.Cmd {
 	m.progress, m.failed, m.failMsg, m.cancelling = 0, false, "", false
 	m.progBar = newSpring(0)
 	m.started = m.now
-	m.simulated = m.forceSim || !scriptExists()
+	m.simulated = m.forceSim
 	m.scr = scrInstall
 	m.startReveal()
-	go runConvert(ctx, m.cfg(), m.forceSim, m.events)
+	go runInstall(ctx, m.cfg(), m.forceSim, m.events)
 	return waitEvent(m.events)
 }
 

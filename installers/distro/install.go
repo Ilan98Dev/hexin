@@ -18,13 +18,39 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// backendPath is the real installer script. Set HEXIN_BACKEND to point at a
-// copy that lives beside the ISO's installer binary instead.
-func backendPath() string {
+// backendSource returns the disk installer to run. HEXIN_BACKEND or a local
+// ./hexin-install.sh wins; otherwise the embedded copy is written to a private
+// temporary file. Call the returned cleanup when done.
+func backendSource() (path string, cleanup func(), err error) {
 	if p := strings.TrimSpace(os.Getenv("HEXIN_BACKEND")); p != "" {
-		return p
+		return p, func() {}, nil
 	}
-	return "./hexin-install.sh"
+	const external = "./hexin-install.sh"
+	if st, err := os.Stat(external); err == nil && st.Mode().IsRegular() {
+		return external, func() {}, nil
+	}
+
+	f, err := os.CreateTemp("", "hexin-install-*.sh")
+	if err != nil {
+		return "", func() {}, err
+	}
+	name := f.Name()
+	cleanup = func() { _ = os.Remove(name) }
+	if _, err := f.Write(embeddedBackend); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", func() {}, err
+	}
+	if err := f.Chmod(0o700); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", func() {}, err
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	return name, cleanup, nil
 }
 
 // config is everything the wizard collects.
@@ -128,20 +154,16 @@ func waitEvent(ch <-chan installEvent) tea.Cmd {
 	}
 }
 
-func scriptExists() bool {
-	st, err := os.Stat(backendPath())
-	return err == nil && st.Mode().IsRegular()
-}
-
 // dryRun reports that the backend will validate and print its plan without
 // writing. The UI still runs the real script, so label the result honestly.
 func dryRun() bool { return os.Getenv("HEXIN_DRY_RUN") == "1" }
 
-// runInstall delegates to the backend when present, else simulates. It never
-// runs destructive commands itself. It always ends with a done event.
+// runInstall streams the backend (embedded or external) unless the caller asks
+// for the built-in simulation. It never runs destructive commands itself. It
+// always ends with a done event.
 func runInstall(ctx context.Context, cfg config, forceSim bool, ch chan<- installEvent) {
 	defer close(ch)
-	if !forceSim && scriptExists() {
+	if !forceSim {
 		runScript(ctx, cfg, ch)
 		return
 	}
@@ -208,7 +230,13 @@ func runScript(ctx context.Context, cfg config, ch chan<- installEvent) {
 	}
 	defer cleanup()
 
-	path := backendPath()
+	path, scriptCleanup, err := backendSource()
+	if err != nil {
+		ch <- installEvent{done: true, err: err}
+		return
+	}
+	defer scriptCleanup()
+
 	var cmd *exec.Cmd
 	if st, err := os.Stat(path); err == nil && st.Mode()&0o111 != 0 {
 		cmd = exec.CommandContext(ctx, path)
@@ -313,7 +341,7 @@ func simPlan(c config) []simLine {
 	}
 
 	pkgs := "base linux linux-firmware btrfs-progs sudo networkmanager" +
-		" hyprland quickshell pipewire wireplumber greetd greetd-tuigreet ..."
+		" hyprland quickshell pipewire wireplumber sddm plymouth ..."
 	add("Installing base system", "$ pacstrap -K "+root+" "+pkgs)
 	for _, name := range strings.Fields(pkgs) {
 		add("Installing base system", "installing "+name+" ... done")
@@ -345,7 +373,7 @@ func simPlan(c config) []simLine {
 		"$ systemctl enable NetworkManager",
 		"$ systemctl enable bluetooth",
 		"$ systemctl enable fstrim.timer")
-	add("Enabling services", "$ systemctl enable greetd")
+	add("Enabling services", "$ systemctl enable sddm")
 	add("Finishing up", "$ umount -R "+root, "Simulation complete — nothing was written")
 	return p
 }
