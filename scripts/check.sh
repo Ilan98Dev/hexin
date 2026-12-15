@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "== shell syntax and installer smoke test"
-find "$ROOT/scripts" "$ROOT/plymouth" "$ROOT/installers" "$ROOT/dotfiles/bin" \
+find "$ROOT/scripts" "$ROOT/plymouth" "$ROOT/installers" "$ROOT/dotfiles/bin" "$ROOT/tests" \
   -type f \( -name '*.sh' -o -path '*/bin/*' \) -print0 |
   xargs -0 -r -n1 bash -n
 "$ROOT/tests/install-smoke.sh"

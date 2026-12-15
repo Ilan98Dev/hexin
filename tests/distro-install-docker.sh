@@ -250,8 +250,11 @@ test "$(stat -c %g /mnt/home/hexin)" = "1000"
 test -f /mnt/boot/loader/entries/hexin.conf
 grep -q 'rootflags=subvol=@' /mnt/boot/loader/entries/hexin.conf
 grep -q 'splash' /mnt/boot/loader/entries/hexin.conf
-blkid -s UUID -o value "${DISK}p2" | grep -q "$(awk '$2=="/" {print $1}' /mnt/etc/fstab | tr -d 'UUID=')"
-grep -q '^/swap/swapfile none swap defaults 0 0$' /mnt/etc/fstab
+root_uuid="$(blkid -s UUID -o value "${DISK}p2")"
+[ -n "$root_uuid" ]
+grep -qE "^(UUID=${root_uuid}|${DISK}p2)[[:space:]]+/[[:space:]]" /mnt/etc/fstab
+grep -q 'subvol=/@' /mnt/etc/fstab
+grep -q '^/swap/swapfile[[:space:]]\+none[[:space:]]\+swap[[:space:]]\+defaults[[:space:]]\+0 0$' /mnt/etc/fstab
 test -f /mnt/var/log/hexin-install.log
 test "$(cat /mnt/etc/hostname)" = "hexin"
 test -f /mnt/etc/modules-load.d/uinput.conf
