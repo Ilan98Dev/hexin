@@ -478,9 +478,18 @@ fi
 cp /etc/resolv.conf "$ROOT/etc/resolv.conf" 2>/dev/null || true
 progress 56
 
-# pacstrap does not copy the live pacman.conf into the new root, so add the
-# Hexin repository here. This keeps the CLI and shipped configs upgradable
-# with plain `pacman -Syu`.
+# pacstrap does not copy the live pacman.conf into the new root, and pacman
+# may skip installing its own config inside a --root transaction. Make sure
+# the target has a working config and mirrorlist before it is used.
+for f in etc/pacman.conf etc/pacman.d/mirrorlist; do
+  if [ ! -e "$ROOT/$f" ] && [ -e "/$f" ]; then
+    install -Dm644 "/$f" "$ROOT/$f"
+    printf '  restored /%s from the live environment\n' "$f"
+  fi
+done
+
+# Add the Hexin repository here so the CLI and the shipped configs stay
+# upgradable with plain `pacman -Syu`.
 HEXIN_REPO_URL="${HEXIN_REPO_URL:-https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/\$arch}"
 if [ -f "$ROOT/etc/pacman.conf" ] && ! grep -qE '^[[:space:]]*\[hexin\][[:space:]]*$' "$ROOT/etc/pacman.conf"; then
   printf '\n[hexin]\nSigLevel = Optional TrustAll\nServer = %s\n' "$HEXIN_REPO_URL" >>"$ROOT/etc/pacman.conf"
@@ -507,8 +516,8 @@ fi
 step "Configuring the system"
 progress 58
 
-mkdir -p "$ROOT/tmp"
-cat >"$ROOT/tmp/hexin-setup.sh" <<'CHROOT'
+mkdir -p "$ROOT/root"
+cat >"$ROOT/root/hexin-setup.sh" <<'CHROOT'
 set -euo pipefail
 warn() { echo "::warn $*" >&2; }
 
@@ -620,7 +629,11 @@ systemctl enable fstrim.timer || warn "could not enable fstrim.timer"
 
 if [ "$HEXIN_DESKTOP" != "bare" ]; then
   install -d -m 0755 /etc/sddm.conf.d
-  printf '[Theme]\nCurrent=hexin\n' >/etc/sddm.conf.d/hexin-theme.conf
+  if [ -d /usr/share/sddm/themes/hexin ]; then
+    printf '[Theme]\nCurrent=hexin\n' >/etc/sddm.conf.d/hexin-theme.conf
+  else
+    warn "the Hexin SDDM theme is missing; SDDM will use its default theme"
+  fi
   systemctl enable sddm.service || warn "could not enable sddm"
 fi
 
@@ -631,12 +644,20 @@ if [ -f /usr/lib/systemd/user/ydotool.service ]; then
   ln -sf /usr/lib/systemd/user/ydotool.service "$USER_HOME/.config/systemd/user/default.target.wants/ydotool.service"
 fi
 
-# snapper is best effort: the subvolume already exists
+# snapper is best effort: the .snapshots subvolume already exists (it is a
+# separate subvolume mounted there), so create-config cannot create it. Keep
+# snapper local (there is no dbus in the chroot); when .snapshots is already
+# mounted, use snapper's default template, which snapshots the root subvolume.
 if [ "$HEXIN_SNAPSHOTS" = 1 ] && command -v snapper >/dev/null 2>&1; then
-  snapper -c root create-config / || warn "could not create the snapper config"
+  if mountpoint -q /.snapshots && [ -f /usr/share/snapper/config-templates/default ]; then
+    install -d -m 0755 /etc/snapper/configs
+    install -m 0644 /usr/share/snapper/config-templates/default /etc/snapper/configs/root
+  else
+    snapper --no-dbus -c root create-config / || warn "could not create the snapper config"
+  fi
 fi
 CHROOT
-chmod 0700 "$ROOT/tmp/hexin-setup.sh"
+chmod 0700 "$ROOT/root/hexin-setup.sh"
 
 ROOT_UUID="$(blkid -s UUID -o value "$CRYPT_DEV")"
 [ -n "$ROOT_UUID" ] || die "could not read the root filesystem UUID" 50
@@ -651,8 +672,8 @@ arch-chroot "$ROOT" env \
   HEXIN_HOST="$HEXIN_HOST" HEXIN_USER="$HEXIN_USER" \
   HEXIN_DESKTOP="$DESKTOP" HEXIN_LUKS="$LUKS" HEXIN_SNAPSHOTS="$SNAPSHOTS" \
   HEXIN_ROOT_UUID="$ROOT_UUID" HEXIN_LUKS_UUID="$LUKS_UUID" \
-  /bin/bash /tmp/hexin-setup.sh
-rm -f "$ROOT/tmp/hexin-setup.sh"
+  /bin/bash /root/hexin-setup.sh
+rm -f "$ROOT/root/hexin-setup.sh"
 progress 72
 
 printf '%s\n' '$ chpasswd  (password supplied on stdin)'
@@ -742,7 +763,13 @@ if [ "$DESKTOP" != "bare" ]; then
   fi
 fi
 
-chown -R "$HEXIN_USER:$HEXIN_USER" "$ROOT/home/$HEXIN_USER"
+# Resolve the numeric IDs inside the target: the live environment does not
+# know the new user, so `chown name:name` would fail here.
+USER_UID="$(arch-chroot "$ROOT" id -u "$HEXIN_USER")" ||
+  die "could not read the uid of $HEXIN_USER" 60
+USER_GID="$(arch-chroot "$ROOT" id -g "$HEXIN_USER")" ||
+  die "could not read the gid of $HEXIN_USER" 60
+chown -R "$USER_UID:$USER_GID" "$ROOT/home/$HEXIN_USER"
 
 # ── AUR ───────────────────────────────────────────────────────────────
 if [ "$AUR" = 1 ]; then
@@ -786,9 +813,16 @@ step "Finishing up"
 progress 94
 cp "$LOG" "$ROOT/var/log/hexin-install.log" 2>/dev/null || true
 
+# pacstrap/pacman-key start a gpg-agent whose home is inside the target, and
+# it keeps files open there, which would block the final unmount.
+if command -v gpgconf >/dev/null 2>&1; then
+  gpgconf --homedir "$ROOT/etc/pacman.d/gnupg" --kill gpg-agent 2>/dev/null || true
+fi
+
 if [ "$SWAP_GIB" -gt 0 ]; then
   swapoff "$ROOT/swap/swapfile" 2>/dev/null || true
 fi
+sync
 umount -R "$ROOT"
 MOUNTED=0
 if [ "$LUKS_OPEN" = 1 ]; then

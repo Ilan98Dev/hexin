@@ -17,10 +17,6 @@ hexin-bin/repo/x86_64/*.files
 hexin-bin/repo/x86_64/*.files.tar.gz
 hexin-bin/repo/x86_64/*.files.tar.gz.old
 
-# Go binaries built by hand / make build
-installers/distro/hexin-installer
-installers/shell/hexin-shell-installer
-
 # Web installer bundle
 /dist/
 
@@ -29,3 +25,6 @@ installers/shell/hexin-shell-installer
 *.swo
 .DS_Store
 /.archive/
+
+# AI things
+HANDOFF.md

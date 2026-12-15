@@ -33,7 +33,7 @@ hot-fixing easy.
 
 It verifies Arch Linux / x86_64, downloads the one binary, checks the SHA-256
 baked in at build time and runs it with the terminal attached. Build both files
-for the website with `make installer` (output in `dist/`).
+for the website with `./scripts/build-installer.sh` (output in `dist/`).
 
 ## Flow
 

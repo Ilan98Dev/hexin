@@ -60,7 +60,7 @@ It checks Arch/x86_64, downloads `hexin-shell-installer`, verifies its bundled
 SHA-256 and runs it. Build the two files to upload with:
 
 ```bash
-make installer      # dist/install.sh + dist/hexin-shell-installer
+./scripts/build-installer.sh   # dist/install.sh + dist/hexin-shell-installer
 ```
 
 ### Install Hexin from scratch
@@ -155,11 +155,11 @@ Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/$arch
 ## Development
 
 ```bash
-make check        # shell syntax, installer smoke test, Go tests, Rust tests
-make lint-qml     # qmllint every shell QML file except shell.qml
-make build        # Rust CLI + both Go installers
-make installer    # web installer bundle in dist/
-make package      # build the pacman package
+./scripts/check.sh        # shell syntax, installer smoke test, Go tests, Rust tests
+./scripts/lint-qml.sh     # qmllint every shell QML file except shell.qml
+./scripts/build.sh        # Rust CLI + both Go installers
+./scripts/build-installer.sh  # web installer bundle in dist/
+./scripts/build-package.sh    # build the pacman package
 ```
 
 Live shell (inside Hyprland):
@@ -176,7 +176,6 @@ More detail:
 - [`plymouth/hexin/README.md`](plymouth/hexin/README.md) — boot-splash design and asset notes
 - [`sddm/hexin/README.md`](sddm/hexin/README.md) — greeter layout and theming
 - [`AGENTS.md`](AGENTS.md) — stable project facts for coding agents
-- `HANDOFF.md` — current work, done items and next steps
 
 ## Safety
 
@@ -190,4 +189,4 @@ More detail:
 
 ## License
 
-GPL-3.0-or-later. See `hexin-bin/cli/LICENSE`.
+GPL-3.0-or-later. See [LICENSE](LICENSE).

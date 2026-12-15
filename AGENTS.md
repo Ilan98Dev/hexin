@@ -1,7 +1,7 @@
 # Hexin — Agent Guide
 
 Stable project context for every coding agent (OpenCode, Antigravity CLI, …).
-Progress, bugs and open work live in **`HANDOFF.md`**, not here.
+Progress, bugs and open work live in **`HANDOFF.md`** (local, git-ignored), not here.
 
 ## What this is
 
@@ -23,9 +23,9 @@ This directory is the canonical monorepo. The older standalone repositories
 ```
 ~/Projects/Hexin/
 ├── AGENTS.md                 # this file — stable project facts
-├── HANDOFF.md                # shared progress log between agents
+├── HANDOFF.md                # local progress log (git-ignored)
 ├── README.md                 # monorepo overview
-├── Makefile                  # check / build / installer / package / install
+├── LICENSE                   # GPL-3.0-or-later
 ├── dotfiles/
 │   ├── config/               # → ~/.config (quickshell/hexin, hypr, hexin, matugen)
 │   ├── bin/                  # → ~/.local/bin (hexin-theme-sync, hexin-plymouth, …)
@@ -67,16 +67,16 @@ restart the shell). System themes live in `/usr/share/sddm/themes/hexin` and
 ## Build & test
 
 ```bash
-make check                                      # shell syntax, smoke, Go + Rust tests
-make lint-qml                                   # qmllint every QML file except shell.qml
-make build                                      # Rust CLI + both Go installers
+./scripts/check.sh                              # shell syntax, smoke, Go + Rust tests
+./scripts/lint-qml.sh                           # qmllint every QML file except shell.qml
+./scripts/build.sh                              # Rust CLI + both Go installers
 
 # shell on the current system (existing Arch)
-make build
+./scripts/build.sh
 sudo ./installers/shell/hexin-shell-installer  # embeds hexin-shell-install.sh
 
 # one-command web installer bundle (dist/install.sh + binary + sha256)
-make installer
+./scripts/build-installer.sh
 HEXIN_INSTALLER_URL=file://$PWD/dist/hexin-shell-installer bash dist/install.sh --sim
 
 # live shell (inside Hyprland)
@@ -96,6 +96,9 @@ HEXIN_SIM_FAIL=1 ./hexin-shell-installer --sim
 # Package
 PKGREL=4 ./scripts/build-package.sh
 ./scripts/publish-repo.sh --yes                 # publishes hexin-bin repo branch
+
+# Optional full-disk backend test in a privileged container (cached rootfs)
+./tests/distro-install-docker.sh
 ```
 
 `qmllint` on `shell.qml` fails on a known parser limitation with `IpcHandler`

@@ -35,11 +35,13 @@ The installer always installs the full Hexin desktop. The backend still accepts
 `HEXIN_DESKTOP=minimal|bare` when run by hand, but the front-end never sets it.
 
 Desktop installs include `plymouth` and `sddm`. After `pacstrap` the backend
-adds the `[hexin]` repository to the target, installs the `hexin` package when
-possible, selects `/usr/share/plymouth/themes/hexin` before generating the
-initramfs, writes the Hexin SDDM theme selection, and adds `splash` to the
-kernel command line when the Plymouth hook is present. Pass the package with
-`HEXIN_EXTRA_PKG_FILES` or `HEXIN_EXTRA_PKGS=hexin` if your ISO is offline.
+adds the `[hexin]` repository to the target (copying the live `pacman.conf`
+first when the target lacks one), installs the `hexin` package when possible,
+selects `/usr/share/plymouth/themes/hexin` before generating the initramfs,
+writes the Hexin SDDM theme selection when the theme is present, and adds
+`splash` to the kernel command line when the Plymouth hook is present. Pass the
+package with `HEXIN_EXTRA_PKG_FILES` or `HEXIN_EXTRA_PKGS=hexin` if your ISO is
+offline.
 
 The disk step shows the model, serial and flags (`LIVE MEDIA`, `removable`,
 `mounted`). A real install refuses the live medium and mounted disks.
@@ -141,6 +143,20 @@ On a machine that is not the live ISO, a non-destructive backend check is:
       ./hexin-installer --print-backend > /tmp/hexin-install.sh
     HEXIN_DRY_RUN=1 HEXIN_DISK=/dev/nvme0n1 HEXIN_HOST=hexin HEXIN_USER=hexin \
       bash /tmp/hexin-install.sh
+
+The real backend (partitioning, Btrfs layout, swapfile, pacstrap, chroot setup
+and unmount) can be exercised in a privileged Docker container with a loop
+disk, never touching host block devices. Build the local package first, then:
+
+    ./scripts/build-package.sh
+    ./tests/distro-install-docker.sh                    # auto: quick if cached
+
+The first run performs a real `pacstrap` and saves the freshly pacstrapped
+rootfs in the Docker volume `hexin-distro-test-cache` (alongside its pacman
+package cache). Later runs restore that snapshot instead of reinstalling all
+packages. Use `HEXIN_TEST_MODE=full` to refresh the snapshot and
+`HEXIN_TEST_MODE=quick` to require it; `HEXIN_TEST_VOLUME=name` selects another
+cache volume.
 
 ## Packaging (left to the ISO maintainer)
 

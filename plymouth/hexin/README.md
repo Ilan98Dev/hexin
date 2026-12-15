@@ -98,5 +98,5 @@ sed -e 's/\bfun /function /g' -e 's/\bNULL\b/null/g' \
 node --check /tmp/hexin-check.js
 ```
 
-`make check` in the repository root runs the same check. The real proof is a
+`./scripts/check.sh` in the repository root runs the same check. The real proof is a
 reboot; keep a fallback kernel entry handy when changing the initramfs.
