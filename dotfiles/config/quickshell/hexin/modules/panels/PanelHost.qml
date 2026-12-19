@@ -5,11 +5,12 @@ import qs.config
 import qs.services
 
 // One transparent full-screen overlay per monitor that hosts every dropdown
-// panel (control centre, notification drawer, calendar, launcher, spotlight,
-// clipboard history, wallpaper picker, keybind cheatsheet). Clicking outside,
-// or pressing Esc, closes it. The launcher, spotlight, clipboard history,
-// wallpaper picker and keybind cheatsheet take an exclusive keyboard focus so
-// typing (or the arrow keys) goes to the panel instead of the window underneath.
+// panel (control centre, notification drawer, calendar, music panel, launcher,
+// spotlight, clipboard history, wallpaper picker, keybind cheatsheet). Clicking
+// outside, or pressing Esc, closes it. The launcher, spotlight, clipboard
+// history, wallpaper picker and keybind cheatsheet take an exclusive keyboard
+// focus so typing (or the arrow keys) goes to the panel instead of the window
+// underneath.
 Variants {
     model: Quickshell.screens
 
@@ -34,13 +35,15 @@ Variants {
         // with the keyboard need the keyboard exclusively while they are open.
         readonly property bool typing: win.shown === "launcher" || win.shown === "spotlight" || win.shown === "clipboard" || win.shown === "wallpaper" || win.shown === "keybinds"
         // Hang these off the right edge of the screen, under their bar button.
-        readonly property bool rightAligned: win.shown === "control" || win.shown === "notifications" || win.shown === "gamebar"
+        readonly property bool rightAligned: win.shown === "control" || win.shown === "notifications" || win.shown === "gamebar" || win.shown === "music"
 
         function componentFor(name) {
             if (name === "notifications")
                 return ncComp;
             if (name === "calendar")
                 return calComp;
+            if (name === "music")
+                return musicComp;
             if (name === "gamebar")
                 return gamebarComp;
             if (name === "wallpaper")
@@ -206,6 +209,13 @@ Variants {
         Component {
             id: gamebarComp
             GameBar {
+                maxHeight: win.maxH
+            }
+        }
+
+        Component {
+            id: musicComp
+            MusicPanel {
                 maxHeight: win.maxH
             }
         }

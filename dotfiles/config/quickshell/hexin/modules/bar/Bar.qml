@@ -276,7 +276,8 @@ Variants {
                     id: mediaComp
                     Pill {
                         solid: win.pillSolid
-                        onClicked: if (Media.player && Media.player.canTogglePlaying) Media.player.togglePlaying()
+                        active: Panels.active === "music" && Panels.screenName === win.screenName
+                        onClicked: Panels.toggle("music", win.screenName)
                         onRightClicked: if (Media.player && Media.player.canGoNext) Media.player.next()
                         onMiddleClicked: if (Media.player && Media.player.canGoPrevious) Media.player.previous()
 
