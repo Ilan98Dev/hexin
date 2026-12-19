@@ -35,6 +35,9 @@ commands, install packages and diagnose crashes — always behind an approval ca
   Settings → Hyprland.
 - **Control centre** — volume/brightness/mic sliders, media, stats, night light,
   caffeine, game mode, screen recording and power actions.
+- **Music panel** — click the now-playing pill on the bar for cover art, track
+  info, transport controls and synced lyrics from LRCLIB (plain lyrics or an
+  instrumental note when no synced version exists).
 - **Notification daemon** — popups, a persistent notification centre, Do Not Disturb,
   critical bypass, clickable actions and per-app icons.
 - **Launcher and Spotlight** — `SUPER + Space` opens the app launcher in **List**,
@@ -305,6 +308,7 @@ Everything is scriptable:
 ```bash
 qs ipc -c hexin call panels toggle control
 qs ipc -c hexin call panels toggle notifications
+qs ipc -c hexin call panels toggle music
 qs ipc -c hexin call panels toggle launcher
 qs ipc -c hexin call panels toggle spotlight
 qs ipc -c hexin call panels toggle clipboard

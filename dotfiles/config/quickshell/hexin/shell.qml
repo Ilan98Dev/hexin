@@ -8,8 +8,8 @@
 //  Surfaces
 //    Bar                top/bottom bar, one per monitor
 //    Wallpaper          background layer (default image / yours / none)
-//    PanelHost          control centre, notifications, calendar, launcher,
-//                       clipboard history + wallpaper picker overlay
+//    PanelHost          control centre, notifications, calendar, music panel,
+//                       launcher, clipboard history + wallpaper picker overlay
 //    NotifPopups        notification toasts
 //    Osd                volume / brightness on-screen display
 //    SettingsApp        floating settings window
