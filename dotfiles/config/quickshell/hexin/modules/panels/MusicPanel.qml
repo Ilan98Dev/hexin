@@ -53,6 +53,14 @@ Rectangle {
         scrollAnim.restart();
     }
 
+    function pauseAutoScroll() {
+        root.autoScrolling = false;
+        if (scrollAnim.running)
+            scrollAnim.stop();
+        root.autoScrollPaused = true;
+        resumeScrollTimer.restart();
+    }
+
     implicitWidth: 640
     implicitHeight: Math.min(maxHeight, 436)
     radius: Theme.radius
@@ -105,6 +113,10 @@ Rectangle {
         interval: 5000
         repeat: false
         onTriggered: {
+            if (lyricFlick.dragging) {
+                resumeScrollTimer.restart();
+                return;
+            }
             root.autoScrollPaused = false;
             root.scrollToActive(true);
         }
@@ -139,6 +151,10 @@ Rectangle {
                 lyricFlick.contentY = 0;
                 Qt.callLater(root.scrollToActive, false);
             }
+        }
+        function onPlainLinesChanged() {
+            if (Lyrics.status === "plain")
+                plainFlick.contentY = 0;
         }
     }
 
@@ -548,12 +564,18 @@ Rectangle {
                     onMovementStarted: {
                         if (root.autoScrolling || scrollAnim.running)
                             return;
-                        root.autoScrollPaused = true;
-                        resumeScrollTimer.restart();
+                        root.pauseAutoScroll();
                     }
                     onMovementEnded: {
                         if (root.autoScrollPaused)
                             resumeScrollTimer.restart();
+                    }
+                    onDraggingChanged: {
+                        if (dragging) {
+                            root.pauseAutoScroll();
+                        } else if (root.autoScrollPaused) {
+                            resumeScrollTimer.restart();
+                        }
                     }
 
                     Column {

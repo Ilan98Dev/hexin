@@ -264,8 +264,8 @@ Singleton {
             if (times.length === 0)
                 continue;
             const text = row.slice(lastEnd).replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g, "").trim();
-            if (text === "")
-                continue;
+            // Keep empty timed entries: they mark instrumental gaps and let
+            // the panel clear the active-line highlight until singing resumes.
             for (let j = 0; j < times.length; j++)
                 out.push({ t: times[j], text: text });
         }
