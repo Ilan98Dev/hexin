@@ -15,7 +15,7 @@ Rectangle {
     property bool autoScrolling: false
 
     readonly property var p: Media.player
-    readonly property int coverSize: Math.min(272, Math.max(140, root.height - 280))
+    readonly property int coverSize: Math.max(120, Math.min(186, root.height - 250))
     readonly property int activeLine: {
         if (Lyrics.status !== "synced" || !Lyrics.lines || Lyrics.lines.length === 0)
             return -1;
@@ -53,8 +53,8 @@ Rectangle {
         scrollAnim.restart();
     }
 
-    implicitWidth: 760
-    implicitHeight: Math.min(maxHeight, 552)
+    implicitWidth: 640
+    implicitHeight: Math.min(maxHeight, 436)
     radius: Theme.radius
     color: Theme.bg
     border.width: 1
@@ -149,14 +149,14 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 18
+        anchors.margins: 14
+        spacing: 14
 
         // ───────────── left: cover, track, controls ─────────────
         ColumnLayout {
-            Layout.preferredWidth: 272
+            Layout.preferredWidth: root.coverSize
             Layout.fillHeight: true
-            spacing: 12
+            spacing: 10
 
             Rectangle {
                 Layout.alignment: Qt.AlignHCenter
@@ -207,7 +207,7 @@ Rectangle {
                 Txt {
                     Layout.fillWidth: true
                     text: Media.title !== "" ? Media.title : "Nothing playing"
-                    font.pixelSize: Theme.fontLarge
+                    font.pixelSize: Theme.fontSize + 3
                     font.bold: true
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
@@ -242,7 +242,7 @@ Rectangle {
 
                 SliderBar {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 22
+                    Layout.preferredHeight: 20
                     enabled: root.p !== null && root.p.canSeek
                     opacity: enabled ? 1 : 0.65
                     from: 0
@@ -276,12 +276,12 @@ Rectangle {
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: 2
-                spacing: 14
+                spacing: 12
 
                 IconButton {
                     glyph: Icons.prev
-                    glyphSize: Theme.fontSize + 4
-                    size: 38
+                    glyphSize: Theme.fontSize + 3
+                    size: 34
                     enabled: root.p !== null && root.p.canGoPrevious
                     opacity: enabled ? 1 : 0.35
                     onClicked: if (root.p && root.p.canGoPrevious)
@@ -290,9 +290,9 @@ Rectangle {
 
                 Rectangle {
                     id: playButton
-                    implicitWidth: 54
-                    implicitHeight: 54
-                    radius: 27
+                    implicitWidth: 46
+                    implicitHeight: 46
+                    radius: 23
                     color: Theme.accent
                     opacity: root.p !== null && root.p.canTogglePlaying ? 1 : 0.4
                     scale: playMa.pressed ? 0.9 : (playMa.containsMouse ? 1.05 : 1)
@@ -313,7 +313,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: Media.playing ? Icons.pause : Icons.play
                         color: Theme.onAccent
-                        font.pixelSize: Theme.fontSize + 7
+                        font.pixelSize: Theme.fontSize + 5
                     }
                     MouseArea {
                         id: playMa
@@ -327,8 +327,8 @@ Rectangle {
 
                 IconButton {
                     glyph: Icons.next
-                    glyphSize: Theme.fontSize + 4
-                    size: 38
+                    glyphSize: Theme.fontSize + 3
+                    size: 34
                     enabled: root.p !== null && root.p.canGoNext
                     opacity: enabled ? 1 : 0.35
                     onClicked: if (root.p && root.p.canGoNext)
@@ -350,7 +350,7 @@ Rectangle {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 10
+            spacing: 8
 
             RowLayout {
                 Layout.fillWidth: true
@@ -358,7 +358,7 @@ Rectangle {
 
                 Txt {
                     text: "Lyrics"
-                    font.pixelSize: Theme.fontLarge
+                    font.pixelSize: Theme.fontSize + 2
                     font.bold: true
                 }
                 Item {
@@ -387,13 +387,13 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: Lyrics.status === "idle"
-                    spacing: 10
+                    spacing: 8
 
                     Glyph {
                         Layout.alignment: Qt.AlignHCenter
                         text: Icons.music
                         color: Theme.surfaceHi
-                        font.pixelSize: 34
+                        font.pixelSize: 28
                     }
                     Txt {
                         Layout.alignment: Qt.AlignHCenter
@@ -413,13 +413,13 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: Lyrics.status === "loading"
-                    spacing: 10
+                    spacing: 8
 
                     Glyph {
                         Layout.alignment: Qt.AlignHCenter
                         text: Icons.refresh
                         color: Theme.accent
-                        font.pixelSize: Theme.fontLarge + 3
+                        font.pixelSize: Theme.fontLarge + 1
 
                         RotationAnimation on rotation {
                             running: Lyrics.status === "loading" && Theme.anim > 0
@@ -440,13 +440,13 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: Lyrics.status === "instrumental"
-                    spacing: 10
+                    spacing: 8
 
                     Glyph {
                         Layout.alignment: Qt.AlignHCenter
                         text: Icons.music
                         color: Theme.subtext
-                        font.pixelSize: 32
+                        font.pixelSize: 26
                     }
                     Txt {
                         Layout.alignment: Qt.AlignHCenter
@@ -465,13 +465,13 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: Lyrics.status === "notfound"
-                    spacing: 10
+                    spacing: 8
 
                     Glyph {
                         Layout.alignment: Qt.AlignHCenter
                         text: Icons.info
                         color: Theme.surfaceHi
-                        font.pixelSize: 34
+                        font.pixelSize: 28
                     }
                     Txt {
                         Layout.alignment: Qt.AlignHCenter
@@ -491,13 +491,13 @@ Rectangle {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: Lyrics.status === "error"
-                    spacing: 10
+                    spacing: 8
 
                     Glyph {
                         Layout.alignment: Qt.AlignHCenter
                         text: Icons.warning
                         color: Theme.yellow
-                        font.pixelSize: 30
+                        font.pixelSize: 26
                     }
                     Txt {
                         Layout.alignment: Qt.AlignHCenter
@@ -537,7 +537,7 @@ Rectangle {
                     visible: Lyrics.status === "synced"
                     clip: true
                     contentWidth: width
-                    contentHeight: lyricCol.implicitHeight + lyricCol.y + Math.max(24, height * 0.38)
+                    contentHeight: lyricCol.implicitHeight + lyricCol.y + Math.max(20, height * 0.38)
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
 
@@ -559,9 +559,9 @@ Rectangle {
                     Column {
                         id: lyricCol
                         x: 0
-                        y: 8
-                        width: lyricFlick.width - 14
-                        spacing: 12
+                        y: 6
+                        width: lyricFlick.width - 12
+                        spacing: 7
 
                         Repeater {
                             id: lineRepeater
@@ -584,7 +584,7 @@ Rectangle {
                                     font.bold: lineItem.active
                                     color: lineItem.active ? Theme.accent : (lineItem.index < root.activeLine ? Qt.alpha(Theme.subtext, 0.62) : Theme.text)
                                     wrapMode: Text.Wrap
-                                    lineHeight: 1.05
+                                    lineHeight: 1.0
                                 }
                             }
                         }
@@ -598,16 +598,16 @@ Rectangle {
                     visible: Lyrics.status === "plain"
                     clip: true
                     contentWidth: width
-                    contentHeight: plainCol.implicitHeight + 16
+                    contentHeight: plainCol.implicitHeight + 12
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.VerticalFlick
 
                     Column {
                         id: plainCol
                         x: 0
-                        y: 8
-                        width: plainFlick.width - 14
-                        spacing: 8
+                        y: 6
+                        width: plainFlick.width - 12
+                        spacing: 5
 
                         Repeater {
                             model: Lyrics.plainLines
@@ -619,7 +619,7 @@ Rectangle {
                                 text: modelData !== "" ? modelData : " "
                                 color: Theme.text
                                 wrapMode: Text.Wrap
-                                lineHeight: 1.05
+                                lineHeight: 1.0
                             }
                         }
                     }
