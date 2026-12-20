@@ -266,12 +266,14 @@ The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
   tonal base (`Theme.surfaceLow` / `surfaceLowest`), while their cards, rows,
   tiles, power buttons and the chat composer are frosted glass layers on top.
   The bar uses the same frosted fill and 1px edge as the desktop widgets.
-- `components/LiquidGlassCard.qml` is plain translucent glass: a tonal fill at
-  `Theme.glassOpacity` (0.60) with a subtle 1px `Theme.glassBorder` edge, and no
-  gradient rim, no sheen, no QML Gaussian blur, no heavy shader and no drop
-  shadow. The compositor's light blur does the frosting. `elevation`, `tint`,
-  `padding` and `radius` are configurable; `components/GlassCard.qml` wraps it
-  with the column layout API used by control-centre cards and desktop widgets.
+- `components/LiquidGlassCard.qml` is plain translucent glass: a dark neutral
+  charcoal tonal fill at `Theme.glassOpacity` (0.78) anchored to the canvas
+  (`Theme.glassBase`, matching the kitty terminal's `#131318` background in the
+  active palette) with a subtle 1px `Theme.glassBorder` edge, and no gradient
+  rim, no sheen, no QML Gaussian blur, no heavy shader and no drop shadow. The
+  compositor's light blur does the frosting. `elevation`, `tint`, `padding` and
+  `radius` are configurable; `components/GlassCard.qml` wraps it with the
+  column layout API used by control-centre cards and desktop widgets.
 - **Appearance → Glassmorphic design** toggles the frosted surfaces live. Turn it
   off to fall back to flat Material 3 tonal containers (`Theme.glass = false`)
   while keeping the same solid bases and layout.

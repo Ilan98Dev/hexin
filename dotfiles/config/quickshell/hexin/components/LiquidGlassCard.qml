@@ -30,7 +30,7 @@ Rectangle {
     readonly property color glassColor: tint.a > 0
         ? (Theme.glass ? Qt.alpha(tint, Theme.glassOpacity) : tint)
         : (Theme.glass
-            ? Qt.alpha(Theme.mix(tonal, Theme.accent, 0.04), Theme.glassOpacity)
+            ? Qt.alpha(Theme.mix(Theme.glassBase, tonal, elevation <= 1 ? 0.22 : (elevation === 2 ? 0.34 : 0.46)), Theme.glassOpacity)
             : tonal)
 
     radius: Theme.radius

@@ -127,15 +127,19 @@ Singleton {
     // Used by floating layers, bars and top cards over solid bases.
     // Glassmorphic design can be switched off in Settings > Appearance.
     readonly property bool glass: Config.appearance.glassmorphic !== false
-    readonly property real glassOpacity: glass ? 0.6 : 1.0
+    readonly property real glassOpacity: glass ? 0.78 : 1.0
+    // Dark neutral charcoal anchored to the canvas (the kitty terminal's
+    // #131318 background in the active palette) instead of the lighter
+    // elevated surface, so frosted layers read like the terminal glass.
+    readonly property color glassBase: mix(surfaceLowest, mantle, 0.32)
     readonly property color glassTint: glass
-        ? Qt.alpha(mix(surface, accent, 0.04), glassOpacity)
+        ? Qt.alpha(glassBase, glassOpacity)
         : surfaceContainer
     readonly property color glassSurface: glass
-        ? Qt.alpha(mix(surfaceHi, accent, 0.05), glassOpacity)
+        ? Qt.alpha(mix(glassBase, surface, 0.32), glassOpacity)
         : surfaceHigh
     readonly property color glassHover: glass
-        ? Qt.alpha(mix(surfaceHighest, accent, 0.06), 0.72)
+        ? Qt.alpha(mix(glassBase, surfaceHi, 0.42), Math.min(1, glassOpacity + 0.12))
         : surfaceHighest
     // A clean 1px highlight edge (no gradient rim/sheen).
     readonly property color glassBorder: glass ? Qt.alpha(text, 0.14) : outlineSoft
