@@ -183,7 +183,7 @@ LazyLoader {
             }
         }
 
-        title: "Shell Settings"
+        title: "Settings"
         color: Theme.surfaceLowest
         implicitWidth: 1170
         implicitHeight: 700

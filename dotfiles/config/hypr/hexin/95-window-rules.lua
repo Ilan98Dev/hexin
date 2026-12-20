@@ -17,7 +17,7 @@ end
 -- panel.
 hl.window_rule({
 	name = "hexin-settings",
-	match = { title = "^(Shell Settings)$" },
+	match = { title = "^(Settings)$" },
 	float = true,
 	size = { "min(1170, monitor_w * 0.92)", "min(680, monitor_h * 0.92)" },
 	center = true,
