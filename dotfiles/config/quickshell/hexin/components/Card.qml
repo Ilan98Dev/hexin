@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import qs.config
 
-// Rounded surface; children are stacked in a column.
+// Rounded M3 tonal surface; children are stacked in a column.
 Rectangle {
     id: root
 
@@ -10,18 +10,23 @@ Rectangle {
     property int padding: 12
     property alias spacing: lay.spacing
     // Desktop widgets sit directly on the wallpaper, so they can opt into a
-    // denser background instead of the usual translucent panel surface.
+    // denser surface instead of the usual translucent container.
     property bool strong: false
 
     implicitHeight: lay.implicitHeight + padding * 2
-    radius: Theme.radiusSmall + 2
-    color: strong ? Theme.cardStrong : Theme.card
+    radius: Theme.radiusSmall + 4
+    color: strong ? Theme.surfaceHigh : Qt.alpha(Theme.surfaceContainer, 0.72)
     border.width: strong ? 1 : 0
-    border.color: Theme.border
+    border.color: Theme.outlineSoft
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
         }
     }
 

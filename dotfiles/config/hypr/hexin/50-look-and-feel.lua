@@ -46,7 +46,7 @@ hl.config({
 
 		blur = {
 			enabled = v("blur", true),
-			size = v("blur_size", 8),
+			size = v("blur_size", 5),
 			passes = v("blur_passes", 2),
 			new_optimizations = true,
 			ignore_opacity = true,

@@ -16,7 +16,7 @@ return {
     active_opacity = 0.95,
     inactive_opacity = 0.95,
     blur = true,
-    blur_size = 8,
+    blur_size = 5,
     blur_passes = 2,
     shadow = true,
     shadow_range = 12,

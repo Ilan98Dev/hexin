@@ -21,18 +21,25 @@ Rectangle {
     implicitWidth: row.implicitWidth + padding * 2
     implicitHeight: Math.min(Config.bar.height - 8, Theme.fontSize + 15)
     radius: Theme.radiusSmall
-    color: active ? Theme.accentSoft : (interactive && ma.containsMouse ? Theme.hover : (solid ? Theme.card : "transparent"))
-    scale: ma.pressed ? 0.97 : 1
+    color: active ? Theme.primarySoft : (interactive && ma.containsMouse ? Theme.hover : (solid ? Theme.surfaceContainer : "transparent"))
+    border.width: solid && !active ? 1 : 0
+    border.color: Theme.outlineSoft
+    scale: ma.pressed ? 0.96 : 1
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.animFast
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: Theme.animFast
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutBack
         }
     }
 

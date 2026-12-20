@@ -15,18 +15,18 @@ Rectangle {
     implicitWidth: size
     implicitHeight: size
     radius: Theme.radiusSmall
-    color: ma.pressed ? Theme.pressed : (ma.containsMouse ? Theme.hover : "transparent")
+    color: active ? Theme.primarySoft : (ma.pressed ? Theme.pressed : (ma.containsMouse ? Theme.hover : "transparent"))
     scale: ma.pressed ? 0.9 : (ma.containsMouse ? 1.06 : 1)
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.animFast
+            duration: Theme.animMicro
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: Theme.animFast
-            easing.type: Easing.OutCubic
+            duration: Theme.animMicro
+            easing.type: Theme.easeOutQuart
         }
     }
 

@@ -14,12 +14,12 @@ Rectangle {
     signal clicked
 
     implicitHeight: 44
-    radius: Theme.radiusSmall
-    color: ma.containsMouse ? Theme.hover : (active ? Theme.accentSoft : "transparent")
+    radius: Theme.radiusSmall + 2
+    color: ma.containsMouse ? Theme.hover : (active ? Theme.primarySoft : "transparent")
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.animFast
+            duration: Theme.animMicro
         }
     }
 
@@ -39,7 +39,7 @@ Rectangle {
                 id: glyphItem
                 anchors.centerIn: parent
                 text: root.glyph
-                color: root.active ? Theme.accent : Theme.text
+                color: root.active ? Theme.primary : Theme.text
             }
         }
         ColumnLayout {

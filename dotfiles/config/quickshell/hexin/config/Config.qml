@@ -110,8 +110,8 @@ Singleton {
                 property string accent: ""          // "" = use the preset's accent
                 property real opacity: 0.92
                 property int radius: 14
-                property string font: "JetBrainsMono Nerd Font"
-                property string iconFont: "JetBrainsMono Nerd Font"
+                property string font: "Maple Mono NF"
+                property string iconFont: "FantasqueSansM Nerd Font Mono"
                 property int fontSize: 13
                 property bool animations: true
                 property int animDuration: 180
@@ -240,8 +240,9 @@ Singleton {
                 property real activeOpacity: 0.95
                 property real inactiveOpacity: 0.9
                 property bool blur: true
-                property int blurSize: 6
-                property int blurPasses: 3
+                // Lightweight glass blur for Intel iGPU / low-end hardware.
+                property int blurSize: 5
+                property int blurPasses: 2
                 property bool shadow: true
                 property int shadowRange: 12
                 property int shadowPower: 3

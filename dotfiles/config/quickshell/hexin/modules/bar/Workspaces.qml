@@ -112,25 +112,25 @@ Pill {
 
             implicitHeight: root.numbers ? 22 : 8
             implicitWidth: root.numbers ? 24 : (focused ? 24 : 8)
-            radius: root.numbers ? Theme.radiusSmall - 2 : 4
-            color: urgent ? Theme.red : focused ? Theme.accent : (occupied ? Qt.alpha(Theme.text, 0.55) : Qt.alpha(Theme.text, 0.2))
+            radius: height / 2
+            color: urgent ? Theme.red : focused ? Theme.primary : (occupied ? Qt.alpha(Theme.text, 0.45) : Theme.outline)
             scale: hovered && !focused ? 1.25 : 1
 
             Behavior on implicitWidth {
                 NumberAnimation {
-                    duration: Theme.anim
-                    easing.type: Easing.OutCubic
+                    duration: Theme.animSnappy
+                    easing.type: Theme.easeOutBack
                 }
             }
             Behavior on color {
                 ColorAnimation {
-                    duration: Theme.animFast
+                    duration: Theme.animMicro
                 }
             }
             Behavior on scale {
                 NumberAnimation {
-                    duration: Theme.animFast
-                    easing.type: Easing.OutCubic
+                    duration: Theme.animSnappy
+                    easing.type: Theme.easeOutBack
                 }
             }
 
@@ -138,7 +138,7 @@ Pill {
                 visible: root.numbers
                 anchors.centerIn: parent
                 text: dot.wsId
-                color: dot.focused || dot.urgent ? Theme.onAccent : (dot.occupied ? Theme.text : Theme.subtext)
+                color: dot.focused ? Theme.onPrimary : dot.urgent ? Theme.base : (dot.occupied ? Theme.text : Theme.subtext)
                 font.pixelSize: Theme.fontSmall + 1
                 font.bold: dot.focused
             }

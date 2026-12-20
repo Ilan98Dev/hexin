@@ -34,7 +34,8 @@ commands, install packages and diagnose crashes — always behind an approval ca
   Monitor rules persist via `settings.lua` (`20-monitors.lua`) in
   Settings → Hyprland.
 - **Control centre** — volume/brightness/mic sliders, media, stats, night light,
-  caffeine, game mode, screen recording and power actions.
+  caffeine, game mode, screen recording and power actions, with a prominent
+  HexinAgent pill switch at the top.
 - **Music panel** — click the now-playing pill on the bar for cover art, track
   info, transport controls and synced lyrics from LRCLIB (plain lyrics or an
   instrumental note when no synced version exists).
@@ -244,6 +245,63 @@ Choose **Appearance → Preset → Auto (Matugen)**. Changing the wallpaper re-r
 helper scripts `hexin-matugen-apply` and `hexin-theme-sync` keep kitty, GTK
 and the Hyprland border colour in step. This needs `matugen` (installed by the
 installer); without it, use one of the static presets.
+
+### Material 3 surfaces & Liquid Glass
+
+The shell uses **Material 3 tonal elevation** as its structure: the base canvas
+(`Theme.surfaceLowest`) steps up through tonal containers to the high-emphasis
+pill (`Theme.surfaceHighest` / `Theme.accent`) used by toggle tiles, sliders and
+workspace indicators. Floating and transient layers — control centre, music
+panel, notification popups, launcher and the draggable desktop widgets — add a
+restrained **Liquid Glass** accent on top.
+
+The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
+
+- `components/LiquidGlassCard.qml` is fake glass — a 1–2 px diagonal
+  `LinearGradient` specular rim plus a 1 px top inner sheen behind an 82–90 %
+  opaque tonal body. No QML Gaussian blur, no heavy multi-pass shader, no drop
+  shadow per widget. `elevation`, `rimIntensity`, `tint`, `padding` and `radius`
+  are configurable; `components/GlassCard.qml` wraps it with the column layout
+  API used by desktop widgets.
+- Floating surfaces stay at `Theme.glassOpacity` (0.86) so 13 px monospace text
+  (Maple Mono / FantasqueSansM Nerd Font Mono) is crisp at 1366×768.
+- Motion uses 180–250 ms micro-animations: `Theme.animMicro`,
+  `Theme.animSnappy`, `Theme.easeOutBack` and `Theme.easeOutQuart`. Hover and
+  colour glides use `animMicro`; knobs, pills and tiles use `animSnappy`.
+- `components/PillToggle.qml` is the tactile rocker used by the HexinAgent pill
+  in the control centre.
+
+Hyprland 0.57 has no per-layer blur size/passes field on `hl.layer_rule`, so keep
+the compositor blur light globally and restrict frosting to Quickshell layer
+namespaces in `hypr/hexin/99-layer-rules.lua`. The exact snippet is:
+
+```lua
+hl.config({
+    decoration = {
+        blur = {
+            enabled = true,
+            size = 5,        -- 4 or 5 for low-end iGPUs
+            passes = 2,
+            new_optimizations = true,
+            ignore_opacity = true,
+        },
+    },
+})
+
+-- Only the shell's floating layers get compositor frost.
+for _, ns in ipairs({ "qs-bar", "qs-panels", "qs-notifications", "qs-osd" }) do
+    hl.layer_rule({
+        name = "hexin-blur-" .. ns,
+        match = { namespace = "^" .. ns .. "$" },
+        blur = true,
+        ignore_alpha = 0.3,
+    })
+end
+```
+
+`qs-desktop-widgets` is intentionally omitted from the blur loop: its surface
+spans the output on the bottom layer, and its glass is painted in QML instead.
+`qs-wallpaper` is never blurred. Reload with `hyprctl reload` after editing.
 
 ### System, updates and maintenance
 

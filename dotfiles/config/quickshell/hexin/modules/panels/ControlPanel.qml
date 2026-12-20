@@ -6,7 +6,7 @@ import qs.config
 import qs.services
 import qs.components
 
-Rectangle {
+LiquidGlassCard {
     id: root
 
     property int maxHeight: 800
@@ -34,25 +34,13 @@ Rectangle {
 
     Behavior on implicitHeight {
         NumberAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutQuart
         }
     }
-    radius: Theme.radius
-    color: Theme.bg
-    border.width: 1
-    border.color: Theme.border
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
+    // Floating layers get the lightweight glass treatment, never inner cards.
+    elevation: 2
+    rimIntensity: 1.0
     clip: true
 
     MouseArea {
@@ -96,6 +84,113 @@ Rectangle {
                 IconButton {
                     glyph: Icons.cog
                     onClicked: Panels.openSettings()
+                }
+            }
+
+            // ───── HexinAgent (UnityAgent) hero pill ─────
+            // The one high-emphasis pill in the control centre: a tactile
+            // rocker switch that opens/closes the agent window.
+            Rectangle {
+                id: agentPill
+                Layout.fillWidth: true
+                implicitHeight: 58
+                radius: height / 2
+                color: HexinAgent.visible ? Theme.primary : Theme.surfaceHigh
+                border.width: 1
+                border.color: HexinAgent.visible ? Qt.alpha(Theme.onPrimary, 0.18) : Theme.outlineSoft
+                scale: agentMa.pressed ? 0.985 : 1
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: Theme.animSnappy
+                    }
+                }
+                Behavior on border.color {
+                    ColorAnimation {
+                        duration: Theme.animSnappy
+                    }
+                }
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: Theme.animSnappy
+                        easing.type: Theme.easeOutBack
+                    }
+                }
+
+                MouseArea {
+                    id: agentMa
+                    anchors.fill: parent
+                    z: -1
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: HexinAgent.toggle()
+                }
+
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        leftMargin: 8
+                        rightMargin: 6
+                    }
+                    spacing: 10
+
+                    Rectangle {
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
+                        Layout.alignment: Qt.AlignVCenter
+                        radius: width / 2
+                        color: HexinAgent.visible ? Qt.alpha(Theme.secondary, 0.24) : Qt.alpha(Theme.secondary, 0.14)
+
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: Theme.animSnappy
+                            }
+                        }
+
+                        Glyph {
+                            anchors.centerIn: parent
+                            text: Icons.star
+                            color: Theme.secondary
+                            font.pixelSize: Theme.fontSize + 9
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Txt {
+                            text: "HexinAgent"
+                            color: HexinAgent.visible ? Theme.onPrimary : Theme.text
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.animSnappy
+                                }
+                            }
+                        }
+                        Txt {
+                            text: HexinAgent.visible ? "Online · click to close" : "Your AI assistant · click to open"
+                            color: HexinAgent.visible ? Qt.alpha(Theme.onPrimary, 0.78) : Theme.subtext
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    PillToggle {
+                        Layout.alignment: Qt.AlignVCenter
+                        checked: HexinAgent.visible
+                        activeColor: Theme.onPrimary
+                        knobOn: Theme.primary
+                        onToggled: value => {
+                            if (value !== HexinAgent.visible)
+                                HexinAgent.toggle();
+                        }
+                    }
                 }
             }
 

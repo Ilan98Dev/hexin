@@ -5,7 +5,7 @@ import qs.services
 import qs.components
 import qs.modules.notifications
 
-Rectangle {
+LiquidGlassCard {
     id: root
 
     property int maxHeight: 800
@@ -15,25 +15,12 @@ Rectangle {
 
     Behavior on implicitHeight {
         NumberAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutQuart
         }
     }
-    radius: Theme.radius
-    color: Theme.bg
-    border.width: 1
-    border.color: Theme.border
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
+    elevation: 2
+    rimIntensity: 1.0
     clip: true
 
     // swallow clicks so they don't reach the click-outside layer
