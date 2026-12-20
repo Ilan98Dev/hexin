@@ -14,7 +14,6 @@ LiquidGlassCard {
     implicitHeight: lay.implicitHeight + padding * 2
     radius: Theme.radiusSmall + 4
     elevation: 2
-    rimIntensity: 0.9
 
     ColumnLayout {
         id: lay

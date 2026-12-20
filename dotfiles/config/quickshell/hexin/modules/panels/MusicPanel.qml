@@ -64,7 +64,6 @@ LiquidGlassCard {
     implicitWidth: 640
     implicitHeight: Math.min(maxHeight, 436)
     elevation: 2
-    rimIntensity: 1.0
     clip: true
 
     onActiveLineChanged: {

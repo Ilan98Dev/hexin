@@ -11,13 +11,11 @@
 --   } } })
 -- Named namespaces are set on the PanelWindow / WlrLayershell surfaces in QML:
 --   qs-bar · qs-panels (control centre, launcher, music, calendar, …)
---   qs-notifications · qs-osd
--- Desktop widgets (qs-desktop-widgets) deliberately keep compositor blur off;
--- their glass rim/sheen is painted in QML so the full-output bottom layer stays
--- cheap. Wallpaper there covers the whole output, so it is never blurred here.
--- `ignore_alpha` keeps the frost inside the card instead of the transparent
--- layer rectangle behind it.
-for _, ns in ipairs({ "qs-bar", "qs-panels", "qs-notifications", "qs-osd" }) do
+--   qs-notifications · qs-osd · qs-desktop-widgets (draggable desktop widgets)
+-- Wallpaper covers the whole output, so it is never blurred here.
+-- `ignore_alpha` keeps the frost inside the cards instead of the transparent
+-- layer rectangle behind them.
+for _, ns in ipairs({ "qs-bar", "qs-panels", "qs-notifications", "qs-osd", "qs-desktop-widgets" }) do
 	hl.layer_rule({
 		name = "hexin-blur-" .. ns,
 		match = { namespace = "^" .. ns .. "$" },

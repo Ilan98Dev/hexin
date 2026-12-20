@@ -131,7 +131,6 @@ LiquidGlassCard {
         }
     }
     elevation: 2
-    rimIntensity: 1.0
     clip: true
 
     // swallow clicks so they don't reach the click-outside layer
