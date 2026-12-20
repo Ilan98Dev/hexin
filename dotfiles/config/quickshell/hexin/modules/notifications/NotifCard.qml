@@ -18,7 +18,7 @@ LiquidGlassCard {
 
     implicitHeight: content.implicitHeight + 24
     radius: Theme.radiusSmall + 4
-    elevation: popup ? 2 : 1
+    elevation: 2
 
     // Slide/fade in. Toasts rise from the screen edge; cards in the centre
     // settle upward from a few pixels lower.

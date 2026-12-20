@@ -5,7 +5,8 @@
         "animations": true,
         "font": "Maple Mono NF",
         "fontSize": 13,
-        "iconFont": "FantasqueSansM Nerd Font Mono",
+        "glassmorphic": true,
+        "iconFont": "FantasqueSansM Nerd Font",
         "opacity": 0.92,
         "preset": "Hexin",
         "radius": 14

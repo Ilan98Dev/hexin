@@ -21,9 +21,9 @@ Rectangle {
     implicitWidth: row.implicitWidth + padding * 2
     implicitHeight: Math.min(Config.bar.height - 8, Theme.fontSize + 15)
     radius: Theme.radiusSmall
-    color: active ? Theme.primarySoft : (interactive && ma.containsMouse ? Theme.hover : (solid ? Theme.surfaceContainer : "transparent"))
+    color: active ? Theme.primarySoft : (interactive && ma.containsMouse ? Theme.hover : (solid ? Theme.glassSurface : "transparent"))
     border.width: solid && !active ? 1 : 0
-    border.color: Theme.outlineSoft
+    border.color: Theme.glassBorder
     scale: ma.pressed ? 0.96 : 1
 
     Behavior on color {

@@ -63,6 +63,10 @@ Singleton {
         // The launcher used to ship with the Arch glyph. That glyph now means
         // "override the image logo", so only fold the old default forward —
         // a glyph the user chose themselves is kept.
+        // The Mono Fantasque Nerd Font variant ships tiny 9px icons compared
+        // with the full Nerd Font; fold the old default forward.
+        if (appearance.iconFont === "FantasqueSansM Nerd Font Mono")
+            appearance.iconFont = "FantasqueSansM Nerd Font";
         if (bar.launcherIcon === "\uf009")
             bar.launcherIcon = "";
         root.isLoaded = true;
@@ -111,10 +115,12 @@ Singleton {
                 property real opacity: 0.92
                 property int radius: 14
                 property string font: "Maple Mono NF"
-                property string iconFont: "FantasqueSansM Nerd Font Mono"
+                property string iconFont: "FantasqueSansM Nerd Font"
                 property int fontSize: 13
                 property bool animations: true
                 property int animDuration: 180
+                // Frosted glass cards, panels, bar and widgets over solid bases.
+                property bool glassmorphic: true
             }
 
             property JsonObject bar: JsonObject {

@@ -129,7 +129,7 @@ Flickable {
                     radius: Theme.radiusSmall
                     color: selected ? Theme.accentSoft : (provMa.containsMouse ? Theme.hover : Theme.card)
                     border.width: 1
-                    border.color: selected ? Theme.accent : Theme.border
+                    border.color: selected ? Theme.accent : Theme.glassBorder
 
                     Behavior on color {
                         ColorAnimation {
@@ -227,7 +227,7 @@ Flickable {
                     radius: 9
                     color: selected ? Theme.accent : (chipMa.containsMouse ? Theme.hover : Theme.card)
                     border.width: 1
-                    border.color: selected ? Theme.accent : Theme.border
+                    border.color: selected ? Theme.accent : Theme.glassBorder
 
                     Behavior on color {
                         ColorAnimation {
@@ -276,7 +276,7 @@ Flickable {
                 radius: Theme.radiusSmall
                 color: Theme.card
                 border.width: 1
-                border.color: customModel.activeFocus ? Theme.accent : Theme.border
+                border.color: customModel.activeFocus ? Theme.accent : Theme.glassBorder
 
                 TextInput {
                     id: customModel
@@ -315,7 +315,7 @@ Flickable {
                 radius: Theme.radiusSmall
                 color: addMa.containsMouse ? Theme.accentSoft : Theme.card
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
 
                 Txt {
                     id: addTxt
@@ -351,6 +351,8 @@ Flickable {
             implicitHeight: keyCol.implicitHeight + 24
             radius: Theme.radiusSmall + 2
             color: Theme.card
+            border.width: 1
+            border.color: Theme.glassBorder
 
             ColumnLayout {
                 id: keyCol
@@ -402,7 +404,7 @@ Flickable {
                         radius: Theme.radiusSmall
                         color: Theme.bgSolid
                         border.width: 1
-                        border.color: keyInput.activeFocus ? Theme.accent : Theme.border
+                        border.color: keyInput.activeFocus ? Theme.accent : Theme.glassBorder
 
                         TextInput {
                             id: keyInput
@@ -476,6 +478,8 @@ Flickable {
             implicitHeight: 66
             radius: Theme.radiusSmall + 2
             color: Theme.card
+            border.width: 1
+            border.color: Theme.glassBorder
 
             RowLayout {
                 anchors {
@@ -508,7 +512,7 @@ Flickable {
                     radius: Theme.radiusSmall
                     color: Theme.bgSolid
                     border.width: 1
-                    border.color: baseInput.activeFocus ? Theme.accent : Theme.border
+                    border.color: baseInput.activeFocus ? Theme.accent : Theme.glassBorder
 
                     TextInput {
                         id: baseInput
@@ -548,6 +552,8 @@ Flickable {
             implicitHeight: 66
             radius: Theme.radiusSmall + 2
             color: Theme.card
+            border.width: 1
+            border.color: Theme.glassBorder
 
             RowLayout {
                 anchors {
@@ -595,7 +601,7 @@ Flickable {
                 radius: Theme.radiusSmall
                 color: testMa.containsMouse ? Theme.accentSoft : Theme.card
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
 
                 RowLayout {
                     anchors.centerIn: parent
@@ -656,6 +662,8 @@ Flickable {
             implicitHeight: promptCol.implicitHeight + 24
             radius: Theme.radiusSmall + 2
             color: Theme.card
+            border.width: 1
+            border.color: Theme.glassBorder
 
             ColumnLayout {
                 id: promptCol
@@ -681,7 +689,7 @@ Flickable {
                         radius: 6
                         color: resetMa.containsMouse ? Theme.hover : "transparent"
                         border.width: 1
-                        border.color: Theme.border
+                        border.color: Theme.glassBorder
 
                         Txt {
                             id: resetTxt
@@ -706,7 +714,7 @@ Flickable {
                     radius: Theme.radiusSmall
                     color: Theme.bgSolid
                     border.width: 1
-                    border.color: promptInput.activeFocus ? Theme.accent : Theme.border
+                    border.color: promptInput.activeFocus ? Theme.accent : Theme.glassBorder
 
                     TextEdit {
                         id: promptInput
@@ -756,6 +764,8 @@ Flickable {
             implicitHeight: 66
             radius: Theme.radiusSmall + 2
             color: Theme.card
+            border.width: 1
+            border.color: Theme.glassBorder
 
             RowLayout {
                 anchors {
@@ -786,7 +796,7 @@ Flickable {
                     radius: Theme.radiusSmall
                     color: clearMa.containsMouse ? Qt.alpha(Theme.red, 0.18) : "transparent"
                     border.width: 1
-                    border.color: clearMa.containsMouse ? Qt.alpha(Theme.red, 0.5) : Theme.border
+                    border.color: clearMa.containsMouse ? Qt.alpha(Theme.red, 0.5) : Theme.glassBorder
 
                     Txt {
                         id: clearTxt

@@ -25,7 +25,7 @@ Rectangle {
     radius: Theme.radiusSmall
     color: ma.containsMouse ? Theme.hover : Theme.card
     border.width: 1
-    border.color: pop.opened ? Theme.accent : Theme.border
+    border.color: pop.opened ? Theme.accent : Theme.glassBorder
 
     Behavior on color {
         ColorAnimation {

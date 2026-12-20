@@ -5,7 +5,9 @@ import qs.services
 import qs.components
 import qs.modules.notifications
 
-LiquidGlassCard {
+// Notifications panel: solid rounded base with frosted glass cards stacked
+// on top, matching the control centre.
+Rectangle {
     id: root
 
     property int maxHeight: 800
@@ -19,8 +21,22 @@ LiquidGlassCard {
             easing.type: Theme.easeOutQuart
         }
     }
-    elevation: 2
+    radius: Theme.radius
+    color: Theme.surfaceLow
+    border.width: 1
+    border.color: Theme.glassBorder
     clip: true
+
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
 
     // swallow clicks so they don't reach the click-outside layer
     MouseArea {

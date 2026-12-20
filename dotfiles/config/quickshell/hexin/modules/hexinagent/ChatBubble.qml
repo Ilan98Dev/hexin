@@ -246,7 +246,7 @@ Item {
             radius: 10
             color: root.isTool ? Theme.surfaceHi : Theme.accentSoft
             border.width: 1
-            border.color: root.isTool ? Theme.border : Qt.alpha(Theme.accent, 0.45)
+            border.color: root.isTool ? Theme.glassBorder : Qt.alpha(Theme.accent, 0.45)
 
             Glyph {
                 anchors.centerIn: parent
@@ -387,7 +387,7 @@ Item {
                                 color: root.isUser ? Qt.alpha("#000000", 0.18) : Theme.bgSolid
                                 radius: Theme.radiusSmall
                                 border.width: 1
-                                border.color: root.isUser ? Qt.alpha("#ffffff", 0.12) : Theme.border
+                                border.color: root.isUser ? Qt.alpha("#ffffff", 0.12) : Theme.glassBorder
                                 implicitHeight: codeCol.implicitHeight + 16
 
                                 ColumnLayout {
@@ -510,7 +510,7 @@ Item {
                                 radius: Theme.radiusSmall
                                 color: Theme.bgSolid
                                 border.width: 1
-                                border.color: Theme.border
+                                border.color: Theme.glassBorder
 
                                 TextEdit {
                                     id: cmdTxt
@@ -546,7 +546,7 @@ Item {
                                     radius: 7
                                     color: approvalCopyMa.containsMouse ? Theme.hover : "transparent"
                                     border.width: 1
-                                    border.color: Theme.border
+                                    border.color: Theme.glassBorder
 
                                     Txt {
                                         id: approvalCopy
@@ -598,7 +598,7 @@ Item {
                         radius: Theme.radius + 2
                         color: Theme.card
                         border.width: 1
-                        border.color: root.isError ? Qt.alpha(Theme.red, 0.42) : Theme.border
+                        border.color: root.isError ? Qt.alpha(Theme.red, 0.42) : Theme.glassBorder
 
                         ColumnLayout {
                             id: toolCol
@@ -665,7 +665,7 @@ Item {
                                 radius: Theme.radiusSmall
                                 color: Theme.bgSolid
                                 border.width: 1
-                                border.color: Theme.border
+                                border.color: Theme.glassBorder
 
                                 TextEdit {
                                     id: toolCmd
@@ -738,7 +738,7 @@ Item {
                                         radius: Theme.radiusSmall
                                         color: Theme.bgSolid
                                         border.width: 1
-                                        border.color: inputField.activeFocus ? Theme.accent : Theme.border
+                                        border.color: inputField.activeFocus ? Theme.accent : Theme.glassBorder
 
                                         Behavior on border.color {
                                             ColorAnimation {
@@ -801,7 +801,7 @@ Item {
                                             radius: 7
                                             color: inputCancelMa.containsMouse ? Theme.hover : "transparent"
                                             border.width: 1
-                                            border.color: Theme.border
+                                            border.color: Theme.glassBorder
 
                                             Txt {
                                                 id: inputCancelLbl
@@ -853,7 +853,7 @@ Item {
                                 radius: Theme.radiusSmall
                                 color: Theme.bgSolid
                                 border.width: 1
-                                border.color: Theme.border
+                                border.color: Theme.glassBorder
                                 clip: true
 
                                 Image {
@@ -887,7 +887,7 @@ Item {
                                     radius: 7
                                     color: denyMa.containsMouse ? Theme.hover : "transparent"
                                     border.width: 1
-                                    border.color: Theme.border
+                                    border.color: Theme.glassBorder
 
                                     Txt {
                                         id: denyLbl
@@ -936,7 +936,7 @@ Item {
                                 radius: Theme.radiusSmall
                                 color: Theme.bgSolid
                                 border.width: 1
-                                border.color: root.pending ? Qt.alpha(Theme.accent, 0.32) : Theme.border
+                                border.color: root.pending ? Qt.alpha(Theme.accent, 0.32) : Theme.glassBorder
 
                                 TextEdit {
                                     id: outTxt

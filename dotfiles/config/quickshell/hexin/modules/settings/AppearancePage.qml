@@ -132,6 +132,15 @@ SettingsPage {
     }
 
     SettingRow {
+        title: "Glassmorphic design"
+        description: "Frosted glass cards, bar and widgets over solid bases. Turn off for flat tonal surfaces."
+
+        Toggle {
+            checked: Config.appearance.glassmorphic
+            onToggled: v => Config.appearance.glassmorphic = v
+        }
+    }
+    SettingRow {
         title: "Panel opacity"
         description: "Background opacity of the bar and panels. Add a blur layer rule in Hyprland for frosted glass."
 

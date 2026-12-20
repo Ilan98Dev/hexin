@@ -15,11 +15,16 @@ Rectangle {
 
     implicitHeight: lay.implicitHeight + padding * 2
     radius: Theme.radiusSmall + 4
-    color: strong ? Theme.surfaceHigh : Qt.alpha(Theme.surfaceContainer, 0.72)
-    border.width: strong ? 1 : 0
-    border.color: Theme.outlineSoft
+    color: strong ? Theme.surfaceHigh : Theme.glassTint
+    border.width: 1
+    border.color: Theme.glassBorder
 
     Behavior on color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
         ColorAnimation {
             duration: Theme.animMicro
         }

@@ -251,9 +251,9 @@ installer); without it, use one of the static presets.
 The shell uses **Material 3 tonal elevation** as its structure: the base canvas
 (`Theme.surfaceLowest`) steps up through tonal containers to the high-emphasis
 pill (`Theme.surfaceHighest` / `Theme.primary`) used by toggle tiles, sliders and
-workspace indicators. Floating and transient layers — control centre, music
-panel, notification popups, launcher and the draggable desktop widgets — add a
-restrained **Liquid Glass** accent on top.
+workspace indicators. Floating and transient layers — the bar, control centre,
+Settings, notification centre/popups, HexinAgent window, launcher and draggable
+desktop widgets — add a restrained **Liquid Glass** accent on top.
 
 The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
 
@@ -261,14 +261,23 @@ The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
   `Theme.radius` corners) and only the **top layer** — cards, toggle tiles, power
   buttons — is frosted glass. Other floating panels, notification toasts and the
   draggable desktop widgets use glass on their root surface.
+- The **solid-base / glass-top** rule applies across the shell: the control
+  centre, Settings, notification centre and HexinAgent window paint an opaque
+  tonal base (`Theme.surfaceLow` / `surfaceLowest`), while their cards, rows,
+  tiles, power buttons and the chat composer are frosted glass layers on top.
+  The bar uses the same frosted fill and 1px edge as the desktop widgets.
 - `components/LiquidGlassCard.qml` is plain translucent glass: a tonal fill at
   `Theme.glassOpacity` (0.60) with a subtle 1px `Theme.glassBorder` edge, and no
   gradient rim, no sheen, no QML Gaussian blur, no heavy shader and no drop
   shadow. The compositor's light blur does the frosting. `elevation`, `tint`,
   `padding` and `radius` are configurable; `components/GlassCard.qml` wraps it
   with the column layout API used by control-centre cards and desktop widgets.
-- Text stays 13 px `Maple Mono NF` (icons: `FantasqueSansM Nerd Font Mono`) so
-  it remains crisp at 1366×768 over the frosted surface.
+- **Appearance → Glassmorphic design** toggles the frosted surfaces live. Turn it
+  off to fall back to flat Material 3 tonal containers (`Theme.glass = false`)
+  while keeping the same solid bases and layout.
+- Text stays 13 px `Maple Mono NF` (icons: `FantasqueSansM Nerd Font`; the Mono
+  variant ships tiny 9 px glyphs) so it remains crisp at 1366×768 over the
+  frosted surface.
 - Motion uses 180–250 ms micro-animations: `Theme.animMicro`,
   `Theme.animSnappy`, `Theme.easeOutBack` and `Theme.easeOutQuart`. Hover and
   colour glides use `animMicro`; knobs, pills and tiles use `animSnappy`.

@@ -36,7 +36,7 @@ RowLayout {
         radius: 6
         color: root.swatch
         border.width: 1
-        border.color: Theme.border
+        border.color: Theme.glassBorder
         Layout.alignment: Qt.AlignVCenter
     }
 

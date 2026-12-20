@@ -160,7 +160,7 @@ Item {
         radius: Theme.radiusSmall
         color: Theme.card
         border.width: 1
-        border.color: root.highlight || root.dragging ? Theme.accent : Theme.border
+        border.color: root.highlight || root.dragging ? Theme.accent : Theme.glassBorder
 
         Behavior on border.color {
             ColorAnimation {

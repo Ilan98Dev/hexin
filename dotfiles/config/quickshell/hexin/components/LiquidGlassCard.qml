@@ -28,8 +28,10 @@ Rectangle {
         : elevation === 3 ? Theme.surfaceHigh
         : Theme.surfaceHighest
     readonly property color glassColor: tint.a > 0
-        ? Qt.alpha(tint, Theme.glassOpacity)
-        : Qt.alpha(Theme.mix(tonal, Theme.accent, 0.04), Theme.glassOpacity)
+        ? (Theme.glass ? Qt.alpha(tint, Theme.glassOpacity) : tint)
+        : (Theme.glass
+            ? Qt.alpha(Theme.mix(tonal, Theme.accent, 0.04), Theme.glassOpacity)
+            : tonal)
 
     radius: Theme.radius
     color: glassColor

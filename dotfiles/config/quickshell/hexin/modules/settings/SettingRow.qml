@@ -15,10 +15,17 @@ Rectangle {
     implicitHeight: Math.max(56, lbl.implicitHeight + 24)
     radius: Theme.radiusSmall
     color: Theme.card
+    border.width: 1
+    border.color: Theme.glassBorder
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
         }
     }
 

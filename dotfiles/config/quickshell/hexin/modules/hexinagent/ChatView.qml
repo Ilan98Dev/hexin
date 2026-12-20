@@ -78,7 +78,7 @@ Item {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: Theme.border
+            color: Theme.glassBorder
         }
 
         RowLayout {
@@ -354,7 +354,7 @@ Item {
                 radius: 24
                 color: Theme.surfaceHi
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
 
                 Logo {
                     anchors.centerIn: parent
@@ -390,7 +390,7 @@ Item {
                 radius: Theme.radiusSmall
                 color: offMa.containsMouse ? Theme.accent : Theme.surfaceHi
                 border.width: 1
-                border.color: offMa.containsMouse ? Theme.accent : Theme.border
+                border.color: offMa.containsMouse ? Theme.accent : Theme.glassBorder
 
                 Behavior on color {
                     ColorAnimation {
@@ -485,7 +485,7 @@ Item {
                 radius: 15
                 color: hot ? Theme.accentSoft : Theme.card
                 border.width: 1
-                border.color: hot ? Qt.alpha(Theme.accent, 0.55) : Theme.border
+                border.color: hot ? Qt.alpha(Theme.accent, 0.55) : Theme.glassBorder
 
                 Behavior on color {
                     ColorAnimation {
