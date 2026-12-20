@@ -21,9 +21,9 @@ Rectangle {
 
     implicitHeight: 58
     radius: Theme.radiusSmall + 6
-    color: active ? (danger ? Theme.red : Theme.primary) : (ma.containsMouse ? Theme.surfaceHighest : Theme.surfaceHigh)
-    border.width: active ? 0 : 1
-    border.color: Theme.outlineSoft
+    color: active ? (danger ? Theme.red : Theme.primary) : (ma.containsMouse ? Theme.glassHover : Theme.glassSurface)
+    border.width: 1
+    border.color: active ? Qt.alpha(Theme.onPrimary, 0.16) : Theme.glassBorder
     scale: ma.pressed ? 0.97 : 1
 
     Behavior on color {

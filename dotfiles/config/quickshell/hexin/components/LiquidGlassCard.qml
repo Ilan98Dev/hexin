@@ -1,13 +1,13 @@
 import QtQuick
 import qs.config
 
-// A lightweight frosted surface for floating / transient layers only
-// (control centre, notification popups, launcher, draggable desktop widgets).
+// A lightweight frosted surface for floating layers and top cards
+// (control centre cards, notification popups, launcher, desktop widgets).
 //
-// It is deliberately simple: a translucent tonal fill, no gradient rim, no
-// sheen, no blur shader and no drop shadow. The compositor's layer blur does
-// the frosting; the translucent body just lets it show through while keeping
-// 13px monospace text readable on low-end hardware.
+// It is deliberately simple: a translucent tonal fill with a subtle 1px
+// glassy border. No gradient rim, no sheen, no blur shader and no drop
+// shadow. The compositor's layer blur does the frosting on floating panels;
+// the translucent body keeps 13px monospace readable on low-end hardware.
 //
 //   elevation      0 = canvas, 1 = container, 2 = floating panel,
 //                  3 = high-emphasis hero
@@ -31,11 +31,18 @@ Rectangle {
         ? Qt.alpha(tint, Theme.glassOpacity)
         : Qt.alpha(Theme.mix(tonal, Theme.accent, 0.04), Theme.glassOpacity)
 
+    radius: Theme.radius
     color: glassColor
-    border.width: 0
+    border.width: 1
+    border.color: Theme.glassBorder
     antialiasing: true
 
     Behavior on color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
         ColorAnimation {
             duration: Theme.animMicro
         }

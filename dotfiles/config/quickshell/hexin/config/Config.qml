@@ -172,7 +172,6 @@ Singleton {
                 property int width: 400
                 property bool showSliders: true
                 property bool showTiles: true
-                property bool showMedia: true
                 property bool showStats: true
                 property bool showPower: true
                 property int nightLightTemp: 4000

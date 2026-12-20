@@ -58,7 +58,6 @@
     "controlPanel": {
         "nightLightTemp": 4000,
         "recordingMode": "region",
-        "showMedia": true,
         "showPower": true,
         "showSliders": true,
         "showStats": true,

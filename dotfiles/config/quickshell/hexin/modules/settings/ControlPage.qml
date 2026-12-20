@@ -42,14 +42,6 @@ SettingsPage {
         }
     }
     SettingRow {
-        title: "Media player"
-
-        Toggle {
-            checked: Config.controlPanel.showMedia
-            onToggled: v => Config.controlPanel.showMedia = v
-        }
-    }
-    SettingRow {
         title: "System stats"
 
         Toggle {

@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import qs.config
 
-// Liquid-glass sibling of Card, used by the draggable desktop widgets.
-// Same column layout API, but the surface is a floating glass layer.
+// Liquid-glass sibling of Card, used by the control centre's top cards and
+// the draggable desktop widgets. Same column layout API, but the surface is
+// a floating frosted glass layer with a subtle 1px glassy border.
 LiquidGlassCard {
     id: root
 

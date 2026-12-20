@@ -123,10 +123,15 @@ Singleton {
     readonly property color accentContainer: Qt.alpha(accent, 0.16)
 
     // ── Liquid Glass tokens ──────────────────────────────────────────
-    // Used only by floating / transient layers. Translucent enough to let
-    // the compositor frost show through, opaque enough for 13px monospace.
+    // Used by floating layers and the top cards of the control centre.
+    // Translucent enough to read as frosted glass over a solid base, opaque
+    // enough for 13px monospace.
     readonly property real glassOpacity: 0.6
     readonly property color glassTint: Qt.alpha(mix(surface, accent, 0.04), glassOpacity)
+    readonly property color glassSurface: Qt.alpha(mix(surfaceHi, accent, 0.04), glassOpacity)
+    readonly property color glassHover: Qt.alpha(mix(surfaceHighest, accent, 0.05), 0.72)
+    // A clean 1px highlight edge (no gradient rim/sheen).
+    readonly property color glassBorder: Qt.alpha(text, 0.14)
 
     // Blend two colours. `t` is clamped so callers can pass elevation steps
     // without worrying about the range.

@@ -33,8 +33,9 @@ commands, install packages and diagnose crashes — always behind an approval ca
   and switch per-display scale or multi-monitor layouts live (`hyprctl eval`).
   Monitor rules persist via `settings.lua` (`20-monitors.lua`) in
   Settings → Hyprland.
-- **Control centre** — volume/brightness/mic sliders, media, stats, night light,
-  caffeine, game mode, screen recording and power actions.
+- **Control centre** — volume/brightness/mic sliders, stats, night light, caffeine,
+  game mode, screen recording and power actions, with a solid rounded base and
+  frosted glass cards/tiles stacked on top.
 - **Music panel** — click the now-playing pill on the bar for cover art, track
   info, transport controls and synced lyrics from LRCLIB (plain lyrics or an
   instrumental note when no synced version exists).
@@ -256,12 +257,16 @@ restrained **Liquid Glass** accent on top.
 
 The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
 
+- In the control centre the **bottom layer is a solid rounded panel** (`Theme.surfaceLow`,
+  `Theme.radius` corners) and only the **top layer** — cards, toggle tiles, power
+  buttons — is frosted glass. Other floating panels, notification toasts and the
+  draggable desktop widgets use glass on their root surface.
 - `components/LiquidGlassCard.qml` is plain translucent glass: a tonal fill at
-  `Theme.glassOpacity` (0.60) with no gradient rim, no sheen, no QML Gaussian
-  blur, no heavy shader and no drop shadow. The compositor's light blur does the
-  frosting. `elevation`, `tint`, `padding` and `radius` are configurable;
-  `components/GlassCard.qml` wraps it with the column layout API used by
-  desktop widgets.
+  `Theme.glassOpacity` (0.60) with a subtle 1px `Theme.glassBorder` edge, and no
+  gradient rim, no sheen, no QML Gaussian blur, no heavy shader and no drop
+  shadow. The compositor's light blur does the frosting. `elevation`, `tint`,
+  `padding` and `radius` are configurable; `components/GlassCard.qml` wraps it
+  with the column layout API used by control-centre cards and desktop widgets.
 - Text stays 13 px `Maple Mono NF` (icons: `FantasqueSansM Nerd Font Mono`) so
   it remains crisp at 1366×768 over the frosted surface.
 - Motion uses 180–250 ms micro-animations: `Theme.animMicro`,

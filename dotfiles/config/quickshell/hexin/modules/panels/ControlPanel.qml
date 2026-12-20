@@ -6,7 +6,9 @@ import qs.config
 import qs.services
 import qs.components
 
-LiquidGlassCard {
+// The control centre uses a solid rounded M3 base; the cards, tiles and
+// buttons stacked on top are frosted Liquid Glass layers.
+Rectangle {
     id: root
 
     property int maxHeight: 800
@@ -38,9 +40,23 @@ LiquidGlassCard {
             easing.type: Theme.easeOutQuart
         }
     }
-    // Floating layers get the lightweight glass treatment, never inner cards.
-    elevation: 2
+    // Solid bottom layer with rounded corners; glass lives on the cards above.
+    radius: Theme.radius
+    color: Theme.surfaceLow
+    border.width: 1
+    border.color: Theme.glassBorder
     clip: true
+
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
+        }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -87,7 +103,7 @@ LiquidGlassCard {
             }
 
             // ───── sliders ─────
-            Card {
+            GlassCard {
                 visible: Config.controlPanel.showSliders
                 Layout.fillWidth: true
 
@@ -178,7 +194,7 @@ LiquidGlassCard {
             }
 
             // ───── audio devices ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "audio"
                 Layout.fillWidth: true
                 spacing: 2
@@ -337,7 +353,7 @@ LiquidGlassCard {
             }
 
             // ───── wifi list ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "wifi"
                 Layout.fillWidth: true
                 spacing: 2
@@ -398,7 +414,7 @@ LiquidGlassCard {
             }
 
             // ───── bluetooth list ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "bt" && root.btAdapter !== null
                 Layout.fillWidth: true
                 spacing: 2
@@ -455,14 +471,8 @@ LiquidGlassCard {
                 }
             }
 
-            // ───── media ─────
-            MediaCard {
-                visible: Config.controlPanel.showMedia && Media.player !== null
-                Layout.fillWidth: true
-            }
-
             // ───── system stats ─────
-            Card {
+            GlassCard {
                 visible: Config.controlPanel.showStats
                 Layout.fillWidth: true
 
