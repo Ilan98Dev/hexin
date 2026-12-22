@@ -13,7 +13,7 @@ import qs.components
 // The list comes from Quickshell's DesktopEntries, so it is the same set of
 // apps a menu would show (entries flagged NoDisplay are hidden). The panel is
 // re-created every time it opens, so the query always starts empty.
-Rectangle {
+LiquidGlassCard {
     id: root
 
     property int maxHeight: 800
@@ -126,25 +126,11 @@ Rectangle {
 
     Behavior on implicitHeight {
         NumberAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutQuart
         }
     }
-    radius: Theme.radius
-    color: Theme.bg
-    border.width: 1
-    border.color: Theme.border
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
+    elevation: 2
     clip: true
 
     // swallow clicks so they don't reach the click-outside layer

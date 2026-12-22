@@ -15,19 +15,26 @@ Rectangle {
     signal activated
 
     implicitHeight: 52
-    radius: Theme.radiusSmall + 2
-    color: armed ? Theme.red : (ma.containsMouse ? Theme.surfaceHi : Theme.card)
+    radius: Theme.radiusSmall + 8
+    color: armed ? Theme.red : (ma.containsMouse ? Theme.glassHover : Theme.glassSurface)
+    border.width: 1
+    border.color: armed ? Qt.alpha(Theme.onPrimary, 0.16) : Theme.glassBorder
     scale: ma.pressed ? 0.95 : 1
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.animFast
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: Theme.animFast
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutBack
         }
     }
 

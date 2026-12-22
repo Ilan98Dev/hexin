@@ -7,7 +7,7 @@ import qs.components
 // Now-playing panel opened from the bar's media pill. The left section holds
 // the cover, track identity and transport controls; the right section shows
 // lyrics from LRCLIB, highlighting and scrolling along with synced tracks.
-Rectangle {
+LiquidGlassCard {
     id: root
 
     property int maxHeight: 800
@@ -63,22 +63,8 @@ Rectangle {
 
     implicitWidth: 640
     implicitHeight: Math.min(maxHeight, 436)
-    radius: Theme.radius
-    color: Theme.bg
-    border.width: 1
-    border.color: Theme.border
+    elevation: 2
     clip: true
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.anim
-        }
-    }
 
     onActiveLineChanged: {
         if (Lyrics.status === "synced" && root.activeLine >= 0 && !root.autoScrollPaused)

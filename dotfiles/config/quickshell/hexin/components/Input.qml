@@ -17,7 +17,7 @@ Rectangle {
     radius: Theme.radiusSmall
     color: Theme.card
     border.width: 1
-    border.color: !valid ? Theme.red : (field.activeFocus ? Theme.accent : Theme.border)
+    border.color: !valid ? Theme.red : (field.activeFocus ? Theme.accent : Theme.glassBorder)
 
     Behavior on border.color {
         ColorAnimation {

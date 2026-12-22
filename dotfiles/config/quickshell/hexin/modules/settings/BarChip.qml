@@ -26,7 +26,7 @@ Rectangle {
     implicitHeight: 34
     color: dragging ? "transparent" : (ma.pressed ? Theme.pressed : (ma.containsMouse ? Theme.hover : Theme.card))
     border.width: 1
-    border.color: dragging ? "transparent" : Theme.border
+    border.color: dragging ? "transparent" : Theme.glassBorder
     opacity: dragging ? 0.3 : (hidden ? 0.55 : 1.0)
 
     Behavior on opacity {

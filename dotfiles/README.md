@@ -33,8 +33,9 @@ commands, install packages and diagnose crashes — always behind an approval ca
   and switch per-display scale or multi-monitor layouts live (`hyprctl eval`).
   Monitor rules persist via `settings.lua` (`20-monitors.lua`) in
   Settings → Hyprland.
-- **Control centre** — volume/brightness/mic sliders, media, stats, night light,
-  caffeine, game mode, screen recording and power actions.
+- **Control centre** — volume/brightness/mic sliders, stats, night light, caffeine,
+  game mode, screen recording and power actions, with a solid rounded base and
+  frosted glass cards/tiles stacked on top.
 - **Music panel** — click the now-playing pill on the bar for cover art, track
   info, transport controls and synced lyrics from LRCLIB (plain lyrics or an
   instrumental note when no synced version exists).
@@ -80,7 +81,8 @@ commands, install packages and diagnose crashes — always behind an approval ca
 - **Hyprland 0.55+** — this repo uses the Lua configuration format (`hyprland.lua`)
 - **Quickshell 0.3.2+**
 - A PipeWire session, NetworkManager, BlueZ and UPower for the bar indicators
-- A Nerd Font for the icon glyphs (the default is JetBrainsMono Nerd Font)
+- A Nerd Font for the text and icons (defaults: `Departure Mono` text,
+  `FantasqueSansM Nerd Font` icons; falls back to `JetBrainsMono Nerd Font`)
 
 `hexin-shell-installer` installs all of this for you. The full list:
 
@@ -89,11 +91,11 @@ commands, install packages and diagnose crashes — always behind an approval ca
 | `hyprland`, `quickshell`, `hypridle`, `hyprpolkitagent`, `hyprsunset`, `hyprpicker` | `zen-browser-bin` |
 | `xdg-desktop-portal`, `-hyprland`, `-gtk`, `xdg-utils`, `gnome-keyring`, `polkit` | `bibata-cursor-theme-bin` |
 | `wl-clipboard`, `cliphist`, `brightnessctl`, `grim`, `slurp` | `adw-gtk3` |
-| `pipewire`, `pipewire-pulse`, `wireplumber` (skipped if already present) | |
+| `pipewire`, `pipewire-pulse`, `wireplumber` (skipped if already present) | `otf-departure-mono` |
 | `networkmanager`, `bluez`, `bluez-utils`, `upower`, `libnotify` | |
 | `kitty`, `nautilus`, `pavucontrol`, `spotify-launcher`, `neovim` | |
 | `matugen`, `python`, `lua`, `ydotool`, `gpu-screen-recorder`, `cava`, `pacman-contrib` | |
-| `ttf-jetbrains-mono-nerd`, `qt6ct`, `git`, `base-devel` | |
+| `ttf-jetbrains-mono-nerd`, `ttf-fantasque-nerd`, `qt6ct`, `git`, `base-devel` | |
 
 Optional extras: `btrfs-progs` enables the snapshot button in Settings → System
 (the installer's Btrfs layout already mounts `@snapshots`), and `polkit`/`pkexec`
@@ -245,6 +247,77 @@ helper scripts `hexin-matugen-apply` and `hexin-theme-sync` keep kitty, GTK
 and the Hyprland border colour in step. This needs `matugen` (installed by the
 installer); without it, use one of the static presets.
 
+### Material 3 surfaces & Liquid Glass
+
+The shell uses **Material 3 tonal elevation** as its structure: the base canvas
+(`Theme.surfaceLowest`) steps up through tonal containers to the high-emphasis
+pill (`Theme.surfaceHighest` / `Theme.primary`) used by toggle tiles, sliders and
+workspace indicators. Floating and transient layers — the bar, control centre,
+Settings, notification centre/popups, HexinAgent window, launcher and draggable
+desktop widgets — add a restrained **Liquid Glass** accent on top.
+
+The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
+
+- In the control centre the **bottom layer is a solid rounded panel** (`Theme.surfaceLow`,
+  `Theme.radius` corners) and only the **top layer** — cards, toggle tiles, power
+  buttons — is frosted glass. Other floating panels, notification toasts and the
+  draggable desktop widgets use glass on their root surface.
+- The **solid-base / glass-top** rule applies across the shell: the control
+  centre, Settings, notification centre and HexinAgent window paint an opaque
+  tonal base (`Theme.surfaceLow` / `surfaceLowest`), while their cards, rows,
+  tiles, power buttons and the chat composer are frosted glass layers on top.
+  The bar uses the same frosted fill and 1px edge as the desktop widgets.
+- `components/LiquidGlassCard.qml` is plain translucent glass: a dark neutral
+  charcoal tonal fill at `Theme.glassOpacity` (0.78) anchored to the canvas
+  (`Theme.glassBase`, matching the kitty terminal's `#131318` background in the
+  active palette) with a subtle 1px `Theme.glassBorder` edge, and no gradient
+  rim, no sheen, no QML Gaussian blur, no heavy shader and no drop shadow. The
+  compositor's light blur does the frosting. `elevation`, `tint`, `padding` and
+  `radius` are configurable; `components/GlassCard.qml` wraps it with the
+  column layout API used by control-centre cards and desktop widgets.
+- **Appearance → Glassmorphic design** toggles the frosted surfaces live. Turn it
+  off to fall back to flat Material 3 tonal containers (`Theme.glass = false`)
+  while keeping the same solid bases and layout.
+- Text stays 13 px `Departure Mono` (icons: `FantasqueSansM Nerd Font`; the Mono
+  variant ships tiny 9 px glyphs) so it remains crisp at 1366×768 over the
+  frosted surface. The installers ship `ttf-fantasque-nerd` from the official
+  repos and `otf-departure-mono` as an optional AUR extra; when a configured
+  family is missing `Theme` falls back to the always-installed
+  `JetBrainsMono Nerd Font`.
+- Motion uses 180–250 ms micro-animations: `Theme.animMicro`,
+  `Theme.animSnappy`, `Theme.easeOutBack` and `Theme.easeOutQuart`. Hover and
+  colour glides use `animMicro`; knobs, pills and tiles use `animSnappy`.
+
+Hyprland 0.57 has no per-layer blur size/passes field on `hl.layer_rule`, so keep
+the compositor blur light globally and restrict frosting to Quickshell layer
+namespaces in `hypr/hexin/99-layer-rules.lua`. The exact snippet is:
+
+```lua
+hl.config({
+    decoration = {
+        blur = {
+            enabled = true,
+            size = 5,        -- 4 or 5 for low-end iGPUs
+            passes = 2,
+            new_optimizations = true,
+            ignore_opacity = true,
+        },
+    },
+})
+
+-- Only the shell's own layers get compositor frost.
+for _, ns in ipairs({ "qs-bar", "qs-panels", "qs-notifications", "qs-osd", "qs-desktop-widgets" }) do
+    hl.layer_rule({
+        name = "hexin-blur-" .. ns,
+        match = { namespace = "^" .. ns .. "$" },
+        blur = true,
+        ignore_alpha = 0.3,
+    })
+end
+```
+
+`qs-wallpaper` is never blurred. Reload with `hyprctl reload` after editing.
+
 ### System, updates and maintenance
 
 **Settings → System** is the maintenance page. It reads the machine (distribution,
@@ -387,8 +460,9 @@ hyprctl reload
 **Two bars / two notification daemons.** Stop any other bar or notification daemon
 (`waybar`, `swaync`, `dunst`, `mako`) before starting hexin.
 
-**No icons or odd glyphs.** Install a Nerd Font (`ttf-jetbrains-mono-nerd`) and pick
-it in Settings → Appearance.
+**No icons or odd glyphs.** Install a Nerd Font (`ttf-jetbrains-mono-nerd`,
+`ttf-fantasque-nerd`; `otf-departure-mono` from the AUR for the default text face)
+and pick it in Settings → Appearance.
 
 **Bluetooth / battery missing from the bar.** Make sure `bluetooth.service` is running
 and `upower` is installed; the indicators hide themselves when the service is absent.

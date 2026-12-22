@@ -6,6 +6,8 @@ import qs.config
 import qs.services
 import qs.components
 
+// The control centre uses a solid rounded M3 base; the cards, tiles and
+// buttons stacked on top are frosted Liquid Glass layers.
 Rectangle {
     id: root
 
@@ -34,26 +36,27 @@ Rectangle {
 
     Behavior on implicitHeight {
         NumberAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutQuart
         }
     }
+    // Solid bottom layer with rounded corners; glass lives on the cards above.
     radius: Theme.radius
-    color: Theme.bg
+    color: Theme.surfaceLow
     border.width: 1
-    border.color: Theme.border
+    border.color: Theme.glassBorder
+    clip: true
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
         }
     }
     Behavior on border.color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
         }
     }
-    clip: true
 
     MouseArea {
         anchors.fill: parent
@@ -100,7 +103,7 @@ Rectangle {
             }
 
             // ───── sliders ─────
-            Card {
+            GlassCard {
                 visible: Config.controlPanel.showSliders
                 Layout.fillWidth: true
 
@@ -191,7 +194,7 @@ Rectangle {
             }
 
             // ───── audio devices ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "audio"
                 Layout.fillWidth: true
                 spacing: 2
@@ -350,7 +353,7 @@ Rectangle {
             }
 
             // ───── wifi list ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "wifi"
                 Layout.fillWidth: true
                 spacing: 2
@@ -411,7 +414,7 @@ Rectangle {
             }
 
             // ───── bluetooth list ─────
-            Card {
+            GlassCard {
                 visible: root.expanded === "bt" && root.btAdapter !== null
                 Layout.fillWidth: true
                 spacing: 2
@@ -468,14 +471,8 @@ Rectangle {
                 }
             }
 
-            // ───── media ─────
-            MediaCard {
-                visible: Config.controlPanel.showMedia && Media.player !== null
-                Layout.fillWidth: true
-            }
-
             // ───── system stats ─────
-            Card {
+            GlassCard {
                 visible: Config.controlPanel.showStats
                 Layout.fillWidth: true
 

@@ -1,6 +1,7 @@
 import QtQuick
 import qs.config
 
+// M3 slider: a tonal track with an accent fill and a tactile knob.
 Item {
     id: root
 
@@ -8,7 +9,7 @@ Item {
     property real to: 1
     property real value: 0
     property real step: 0
-    property color fillColor: Theme.accent
+    property color fillColor: Theme.primary
 
     signal moved(real newValue)
 
@@ -32,13 +33,25 @@ Item {
         width: parent.width
         height: 8
         radius: 4
-        color: Theme.surfaceHi
+        color: Theme.surfaceHighest
 
         Rectangle {
             width: knobRect.x + root.knob / 2
             height: parent.height
             radius: 4
             color: root.fillColor
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: Theme.animMicro
+                    easing.type: Theme.easeOutQuart
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.animMicro
+                }
+            }
         }
     }
 
@@ -49,23 +62,31 @@ Item {
         radius: root.knob / 2
         anchors.verticalCenter: parent.verticalCenter
         x: (root.width - root.knob) * root.ratio
-        color: Theme.text
-        scale: ma.pressed ? 1.2 : 1
+        color: root.fillColor
+        border.width: 2
+        border.color: Theme.surfaceLowest
+        scale: ma.pressed ? 1.15 : 1
 
         Behavior on x {
             NumberAnimation {
-                duration: Theme.animFast
-                easing.type: Easing.OutCubic
+                duration: Theme.animMicro
+                easing.type: Theme.easeOutQuart
             }
         }
         Behavior on color {
             ColorAnimation {
-                duration: Theme.animFast
+                duration: Theme.animMicro
+            }
+        }
+        Behavior on border.color {
+            ColorAnimation {
+                duration: Theme.animMicro
             }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: Theme.animFast
+                duration: Theme.animMicro
+                easing.type: Theme.easeOutQuart
             }
         }
     }

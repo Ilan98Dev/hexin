@@ -132,6 +132,15 @@ SettingsPage {
     }
 
     SettingRow {
+        title: "Glassmorphic design"
+        description: "Frosted glass cards, bar and widgets over solid bases. Turn off for flat tonal surfaces."
+
+        Toggle {
+            checked: Config.appearance.glassmorphic
+            onToggled: v => Config.appearance.glassmorphic = v
+        }
+    }
+    SettingRow {
         title: "Panel opacity"
         description: "Background opacity of the bar and panels. Add a blur layer rule in Hyprland for frosted glass."
 
@@ -163,11 +172,11 @@ SettingsPage {
 
     SettingRow {
         title: "Font family"
-        description: "Any installed font. The field turns red if Qt can't find it."
+        description: "Any installed font or generic family (sans-serif, serif, monospace). The field turns red if Qt can't find it."
 
         Input {
             text: Config.appearance.font
-            valid: text === "sans-serif" || text === "monospace" || Qt.fontFamilies().indexOf(text) >= 0
+            valid: Theme.fontAvailable(text)
             onCommitted: value => {
                 if (value !== "")
                     Config.appearance.font = value;

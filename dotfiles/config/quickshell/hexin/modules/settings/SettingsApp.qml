@@ -183,8 +183,8 @@ LazyLoader {
             }
         }
 
-        title: "Shell Settings"
-        color: Theme.base
+        title: "Settings"
+        color: Theme.surfaceLowest
         implicitWidth: 1170
         implicitHeight: 700
         visible: true
@@ -225,7 +225,17 @@ LazyLoader {
                 // Wide enough for the longest label and the footer note, which
                 // used to run into the right edge at 230.
                 Layout.preferredWidth: 252
-                color: Theme.mantle
+                color: Theme.surfaceLow
+
+                Rectangle {
+                    anchors {
+                        right: parent.right
+                        top: parent.top
+                        bottom: parent.bottom
+                    }
+                    width: 1
+                    color: Theme.glassBorder
+                }
 
                 ColumnLayout {
                     anchors {

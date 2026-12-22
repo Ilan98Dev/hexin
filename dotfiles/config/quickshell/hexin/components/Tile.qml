@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import qs.config
 
-// Quick-settings toggle tile.
+// Quick-settings toggle tile. Inactive = tonal container, active = accent
+// pill; the whole tile presses in with a snappy OutBack.
 Rectangle {
     id: root
 
@@ -13,25 +14,32 @@ Rectangle {
     property bool danger: false
     property bool expandable: false
     property bool expanded: false
-    readonly property color fg: active ? (danger ? Theme.base : Theme.onAccent) : Theme.text
+    readonly property color fg: active ? (danger ? Theme.base : Theme.onPrimary) : Theme.text
 
     signal clicked
     signal expand
 
     implicitHeight: 58
-    radius: Theme.radiusSmall + 2
-    color: active ? (danger ? Theme.red : Theme.accent) : (ma.containsMouse ? Theme.surfaceHi : Theme.card)
-    scale: ma.pressed ? 0.98 : 1
+    radius: Theme.radiusSmall + 6
+    color: active ? (danger ? Theme.red : Theme.primary) : (ma.containsMouse ? Theme.glassHover : Theme.glassSurface)
+    border.width: 1
+    border.color: active ? Qt.alpha(Theme.onPrimary, 0.16) : Theme.glassBorder
+    scale: ma.pressed ? 0.97 : 1
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.animFast
+            duration: Theme.animMicro
+        }
+    }
+    Behavior on border.color {
+        ColorAnimation {
+            duration: Theme.animMicro
         }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: Theme.animFast
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutBack
         }
     }
 

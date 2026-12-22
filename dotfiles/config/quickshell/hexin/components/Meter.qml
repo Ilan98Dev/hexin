@@ -9,7 +9,7 @@ RowLayout {
     property string label: ""
     property real value: 0          // 0..1
     property string valueText: ""
-    property color barColor: Theme.accent
+    property color barColor: Theme.primary
     // Width reserved for the readout. The default fits short values like "99%";
     // panels that also show a temperature pass a wider column so the text can
     // never spill over the bar track.
@@ -38,7 +38,7 @@ RowLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 6
         radius: 3
-        color: Theme.surfaceHi
+        color: Theme.surfaceHighest
 
         Rectangle {
             width: parent.width * Math.max(0, Math.min(1, root.value))
@@ -48,8 +48,13 @@ RowLayout {
 
             Behavior on width {
                 NumberAnimation {
-                    duration: Theme.anim
-                    easing.type: Easing.OutCubic
+                    duration: Theme.animSnappy
+                    easing.type: Theme.easeOutQuart
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.animMicro
                 }
             }
         }

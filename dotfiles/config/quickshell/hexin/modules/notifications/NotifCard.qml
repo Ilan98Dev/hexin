@@ -6,7 +6,8 @@ import qs.services
 import qs.components
 
 // One notification. Used for toasts (popup: true) and in the notification center.
-Rectangle {
+// Toasts get full glass; cards inside the notification centre stay nearly flat.
+LiquidGlassCard {
     id: root
 
     required property var notif
@@ -17,20 +18,7 @@ Rectangle {
 
     implicitHeight: content.implicitHeight + 24
     radius: Theme.radiusSmall + 4
-    color: popup ? Theme.bgSolid : Theme.card
-    border.width: popup || critical ? 1 : 0
-    border.color: critical ? Theme.red : Theme.border
-
-    Behavior on color {
-        ColorAnimation {
-            duration: Theme.animFast
-        }
-    }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.animFast
-        }
-    }
+    elevation: 2
 
     // Slide/fade in. Toasts rise from the screen edge; cards in the centre
     // settle upward from a few pixels lower.

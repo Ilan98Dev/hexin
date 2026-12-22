@@ -47,26 +47,13 @@ LazyLoader {
             id: surface
 
             anchors.fill: parent
-            // A chat window has to be readable: keep the frame opaque even when
-            // the rest of the desktop runs translucent.
-            color: Theme.base
-            gradient: Gradient {
-                GradientStop {
-                    position: 0
-                    color: Qt.lighter(Theme.base, 1.10)
-                }
-                GradientStop {
-                    position: 0.32
-                    color: Theme.base
-                }
-                GradientStop {
-                    position: 1
-                    color: Theme.base
-                }
-            }
+            // A chat window has to be readable: keep the frame a solid
+            // opaque base even when the rest of the desktop runs translucent.
+            // Glass lives on the composer and cards above it.
+            color: Theme.surfaceLowest
             radius: Theme.radius + 4
             border.width: 1
-            border.color: Qt.alpha(Theme.accent, 0.18)
+            border.color: Theme.glassBorder
             clip: true
 
             opacity: 0

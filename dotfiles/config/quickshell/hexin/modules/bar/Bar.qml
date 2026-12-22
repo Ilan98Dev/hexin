@@ -38,10 +38,10 @@ Variants {
             id: bar
             anchors.fill: parent
             anchors.margins: win.style === "minimal" ? 0 : (Config.bar.floating ? Config.bar.margin : 0)
-            color: win.style === "islands" ? "transparent" : Theme.bg
+            color: win.style === "islands" ? "transparent" : Theme.barTint
             radius: win.style === "solid" && Config.bar.floating ? Theme.radius : 0
             border.width: win.style === "solid" && Config.bar.floating ? 1 : 0
-            border.color: Theme.border
+            border.color: Theme.glassBorder
 
             Behavior on color {
                 ColorAnimation {
@@ -64,7 +64,7 @@ Variants {
                     top: Config.bar.position === "bottom" ? parent.top : undefined
                 }
                 height: 1
-                color: Theme.border
+                color: Theme.glassBorder
             }
 
             // Island group backdrops (only visible in `islands` style).
@@ -75,9 +75,9 @@ Variants {
                 width: leftRow.width + 16
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.bg
+                color: Theme.barTint
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
             }
             Rectangle {
                 visible: win.style === "islands"
@@ -86,9 +86,9 @@ Variants {
                 width: centerPill.width + 12
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.bg
+                color: Theme.barTint
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
             }
             Rectangle {
                 visible: win.style === "islands" && rightRow.width > 0
@@ -97,9 +97,9 @@ Variants {
                 width: rightRow.width + 16
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.bg
+                color: Theme.barTint
                 border.width: 1
-                border.color: Theme.border
+                border.color: Theme.glassBorder
             }
 
             // ───────────── center ─────────────

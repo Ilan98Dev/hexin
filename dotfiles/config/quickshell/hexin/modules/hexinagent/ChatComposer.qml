@@ -25,9 +25,9 @@ Rectangle {
     implicitHeight: Math.min(190, Math.max(72, editor.contentHeight + controlRowHeight + verticalPadding * 2 + 4))
 
     radius: Theme.radius + 4
-    color: Qt.alpha(Theme.surfaceHi, 0.55)
+    color: Theme.glassSurface
     border.width: 1
-    border.color: editor.activeFocus ? Theme.accent : Theme.border
+    border.color: editor.activeFocus ? Theme.accent : Theme.glassBorder
 
     Behavior on border.color {
         ColorAnimation {
@@ -152,11 +152,11 @@ Rectangle {
                 radius: 15
                 color: root.busy
                     ? (root.canStop ? Qt.alpha(Theme.red, 0.18) : Theme.accentSoft)
-                    : (sendMa.containsMouse && root.text.trim().length ? Qt.lighter(Theme.accent, 1.12) : (root.text.trim().length ? Theme.accent : Theme.surfaceHi))
+                    : (sendMa.containsMouse && root.text.trim().length ? Qt.lighter(Theme.accent, 1.12) : (root.text.trim().length ? Theme.accent : Theme.glassSurface))
                 border.width: 1
                 border.color: root.busy
                     ? (root.canStop ? Qt.alpha(Theme.red, 0.6) : Qt.alpha(Theme.accent, 0.5))
-                    : (root.text.trim().length ? Theme.accent : Theme.border)
+                    : (root.text.trim().length ? Theme.accent : Theme.glassBorder)
 
                 Behavior on color {
                     ColorAnimation {

@@ -11,9 +11,10 @@ Singleton {
     property var matugen: null
 
     readonly property var activeMatugen: (root.matugen && root.matugen.base && root.matugen.accent) ? root.matugen : ({
-            base: "#111318", mantle: "#191c20", surface: "#1d2024", surfaceHi: "#282a2f",
-            text: "#e2e2e9", subtext: "#8e9099", accent: "#a9c7ff",
-            red: "#ffb4ab", green: "#dcbce1", yellow: "#dcbce1", blue: "#bdc7dc"
+            base: "#0d0c12", mantle: "#14131b", surface: "#1c1a28", surfaceHi: "#28243a",
+            text: "#f3f4f6", subtext: "#9ca3af", accent: "#c4b5fd",
+            primary: "#c4b5fd", onPrimary: "#1a1230", secondary: "#f97316", tertiary: "#facc15",
+            red: "#ffb4ab", green: "#dcbce1", yellow: "#facc15", blue: "#f97316"
         })
 
     readonly property var presets: ({
@@ -76,6 +77,22 @@ Singleton {
     readonly property color blue: p.blue
     readonly property color accent: Config.appearance.accent !== "" ? Config.appearance.accent : p.accent
 
+    // ── M3 colour roles ──────────────────────────────────────────────
+    // Matugen supplies primary/secondary/tertiary when Auto is active. The
+    // built-in Hexin palette keeps purple as primary, orange as the highlight
+    // (secondary) and yellow for badges (tertiary); other presets map their
+    // existing accent to primary so they look unchanged.
+    readonly property bool autoMatugen: Config.appearance.preset === "Auto (Matugen)"
+    readonly property bool hasAccentOverride: Config.appearance.accent !== ""
+    readonly property color primary: (autoMatugen && !hasAccentOverride && p.primary !== undefined && p.primary !== null) ? p.primary
+        : ((!hasAccentOverride && Config.appearance.preset === "Hexin") ? "#c4b5fd" : accent)
+    readonly property color onPrimary: (autoMatugen && !hasAccentOverride && p.onPrimary !== undefined && p.onPrimary !== null) ? p.onPrimary
+        : (luminance(primary) > 0.55 ? "#15121f" : "#ffffff")
+    readonly property color secondary: (autoMatugen && !hasAccentOverride && p.secondary !== undefined && p.secondary !== null) ? p.secondary
+        : ((!hasAccentOverride && Config.appearance.preset === "Hexin") ? "#f97316" : accent)
+    readonly property color tertiary: (autoMatugen && p.tertiary !== undefined && p.tertiary !== null) ? p.tertiary : yellow
+    readonly property color primarySoft: Qt.alpha(primary, 0.18)
+
     function luminance(c) {
         return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     }
@@ -83,7 +100,8 @@ Singleton {
 
     readonly property color bg: Qt.alpha(base, Config.appearance.opacity)
     readonly property color bgSolid: Qt.alpha(base, Math.max(0.96, Config.appearance.opacity))
-    readonly property color card: Qt.alpha(surface, 0.55)
+    // The same frosted surface used by GlassCard/LiquidGlassCard.
+    readonly property color card: glassTint
     // Opaque enough to stay readable on top of a busy or light wallpaper
     // (desktop widgets). Still tinted by the theme, just less see-through.
     readonly property color cardStrong: Qt.alpha(base, 0.88)
@@ -92,11 +110,77 @@ Singleton {
     readonly property color border: Qt.alpha(text, 0.10)
     readonly property color accentSoft: Qt.alpha(accent, 0.20)
 
+    // ── Material 3 tonal surfaces ────────────────────────────────────
+    // base = canvas, surfaceHigh = elevated container, accentSoft = active
+    // pill. The names mirror M3's surface-container roles so components can
+    // pick a step instead of guessing an alpha.
+    readonly property color surfaceLowest: base
+    readonly property color surfaceLow: mantle
+    readonly property color surfaceContainer: surface
+    readonly property color surfaceHigh: surfaceHi
+    readonly property color surfaceHighest: mix(surfaceHi, text, 0.08)
+    readonly property color outline: Qt.alpha(text, 0.18)
+    readonly property color outlineSoft: Qt.alpha(text, 0.08)
+    readonly property color accentContainer: Qt.alpha(accent, 0.16)
+
+    // ── Liquid Glass tokens ──────────────────────────────────────────
+    // Used by floating layers, bars and top cards over solid bases.
+    // Glassmorphic design can be switched off in Settings > Appearance.
+    readonly property bool glass: Config.appearance.glassmorphic !== false
+    readonly property real glassOpacity: glass ? 0.78 : 1.0
+    // Dark neutral charcoal anchored to the canvas (the kitty terminal's
+    // #131318 background in the active palette) instead of the lighter
+    // elevated surface, so frosted layers read like the terminal glass.
+    readonly property color glassBase: mix(surfaceLowest, mantle, 0.32)
+    readonly property color glassTint: glass
+        ? Qt.alpha(glassBase, glassOpacity)
+        : surfaceContainer
+    // The bar fill must honour Settings > Appearance > Panel opacity in every
+    // style (solid, islands, minimal). It keeps the charcoal glass base when
+    // glassmorphic is on and falls back to the tonal surface when it is off.
+    readonly property color barTint: Qt.alpha(glass ? glassBase : surfaceLow, Config.appearance.opacity)
+    readonly property color glassSurface: glass
+        ? Qt.alpha(mix(glassBase, surface, 0.32), glassOpacity)
+        : surfaceHigh
+    readonly property color glassHover: glass
+        ? Qt.alpha(mix(glassBase, surfaceHi, 0.42), Math.min(1, glassOpacity + 0.12))
+        : surfaceHighest
+    // A clean 1px highlight edge (no gradient rim/sheen).
+    readonly property color glassBorder: glass ? Qt.alpha(text, 0.14) : outlineSoft
+
+    // Blend two colours. `t` is clamped so callers can pass elevation steps
+    // without worrying about the range.
+    function mix(a, b, t) {
+        const k = Math.max(0, Math.min(1, t));
+        return Qt.rgba(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, a.a + (b.a - a.a) * k);
+    }
+
     readonly property int radius: Config.appearance.radius
     readonly property int radiusSmall: Math.max(4, Math.round(Config.appearance.radius * 0.6))
 
-    readonly property string font: Config.appearance.font
-    readonly property string iconFont: Config.appearance.iconFont
+    // Fonts: the installers ship JetBrainsMono Nerd Font and
+    // FantasqueSansM Nerd Font from the official repos; Departure Mono is
+    // AUR-only. Resolve the configured family to an installed one so text and
+    // icons still render correctly on a fresh install without substituting a
+    // random system font.
+    readonly property var fontFamilies: Qt.fontFamilies()
+    // Qt resolves these generic families itself; they are valid even though
+    // they never appear in Qt.fontFamilies().
+    readonly property var genericFontFamilies: ["sans-serif", "serif", "monospace", "cursive", "fantasy"]
+    function fontAvailable(family) {
+        return genericFontFamilies.indexOf(family) !== -1 || fontFamilies.indexOf(family) !== -1;
+    }
+    function resolveFont(family, fallbacks) {
+        if (fontAvailable(family))
+            return family;
+        for (let i = 0; i < fallbacks.length; i++) {
+            if (fontAvailable(fallbacks[i]))
+                return fallbacks[i];
+        }
+        return family;
+    }
+    readonly property string font: resolveFont(Config.appearance.font, ["Departure Mono", "Maple Mono NF", "JetBrainsMono Nerd Font", "monospace"])
+    readonly property string iconFont: resolveFont(Config.appearance.iconFont, ["FantasqueSansM Nerd Font", "JetBrainsMono Nerd Font", "monospace"])
     readonly property int fontSize: Config.appearance.fontSize
     readonly property int fontSmall: Math.max(9, fontSize - 2)
     readonly property int fontLarge: fontSize + 4
@@ -108,6 +192,14 @@ Singleton {
 
     readonly property int anim: (!motionPaused && Config.appearance.animations) ? Config.appearance.animDuration : 0
     readonly property int animFast: Math.round(anim * 0.6)
+
+    // Snappy micro-motion: 180–250ms, never slower than the panel bloom.
+    // `animMicro` is the 180ms floor used for hover/colour glides;
+    // `animSnappy` adds a little travel time for knobs and pills.
+    readonly property int animMicro: anim <= 0 ? 0 : Math.round(Math.max(180, Math.min(250, anim)))
+    readonly property int animSnappy: anim <= 0 ? 0 : Math.round(Math.max(180, Math.min(250, anim + 40)))
+    readonly property int easeOutBack: Easing.OutBack
+    readonly property int easeOutQuart: Easing.OutQuart
 
     readonly property string matugenBin: (Quickshell.env("HOME") || "") + "/.local/bin/hexin-matugen-apply"
     readonly property string themeSyncBin: (Quickshell.env("HOME") || "") + "/.local/bin/hexin-theme-sync"
@@ -186,6 +278,10 @@ Singleton {
                 text: d.on_background || d.on_surface || "#e4e1e9",
                 subtext: d.outline || "#90909a",
                 accent: d.primary || "#bcc3ff",
+                primary: d.primary || "#c4b5fd",
+                onPrimary: d.on_primary || "#262b60",
+                secondary: d.secondary || "#f97316",
+                tertiary: d.tertiary || "#facc15",
                 red: d.error || "#ffb4ab",
                 green: d.tertiary || "#e6bad7",
                 yellow: d.tertiary || "#e6bad7",

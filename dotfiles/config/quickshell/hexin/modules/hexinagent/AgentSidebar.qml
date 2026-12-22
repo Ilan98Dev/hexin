@@ -68,7 +68,7 @@ Rectangle {
     Component.onCompleted: syncHistory()
 
     implicitWidth: 258
-    color: Qt.alpha(Theme.mantle, 0.9)
+    color: Theme.surfaceLow
 
     Rectangle {
         anchors.fill: parent
@@ -92,7 +92,7 @@ Rectangle {
             bottom: parent.bottom
         }
         width: 1
-        color: Theme.border
+        color: Theme.glassBorder
     }
 
     ColumnLayout {
@@ -210,7 +210,7 @@ Rectangle {
             radius: Theme.radiusSmall
             color: Theme.card
             border.width: 1
-            border.color: searchInput.activeFocus ? Theme.accent : Theme.border
+            border.color: searchInput.activeFocus ? Theme.accent : Theme.glassBorder
 
             Behavior on border.color {
                 ColorAnimation {
@@ -422,7 +422,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             height: 1
-            color: Theme.border
+            color: Theme.glassBorder
         }
 
         // ───────────── settings ─────────────

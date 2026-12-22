@@ -12,8 +12,10 @@ Rectangle {
 
     implicitWidth: row.implicitWidth + 8
     implicitHeight: 34
-    radius: Theme.radiusSmall
-    color: Theme.card
+    radius: Theme.radiusSmall + 4
+    color: Theme.surfaceHigh
+    border.width: 1
+    border.color: Theme.outlineSoft
 
     Row {
         id: row
@@ -31,7 +33,7 @@ Rectangle {
                 width: lbl.implicitWidth + 24
                 height: 26
                 radius: Math.max(3, Theme.radiusSmall - 2)
-                color: on ? Theme.accent : (ma.containsMouse ? Theme.hover : "transparent")
+                color: on ? Theme.primary : (ma.containsMouse ? Theme.hover : "transparent")
 
                 Behavior on color {
                     ColorAnimation {
@@ -43,7 +45,7 @@ Rectangle {
                     id: lbl
                     anchors.centerIn: parent
                     text: seg.modelData.label
-                    color: seg.on ? Theme.onAccent : Theme.text
+                    color: seg.on ? Theme.onPrimary : Theme.text
                     font.pixelSize: Theme.fontSmall + 1
                 }
                 MouseArea {

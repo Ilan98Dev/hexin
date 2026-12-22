@@ -5,6 +5,8 @@ import qs.services
 import qs.components
 import qs.modules.notifications
 
+// Notifications panel: solid rounded base with frosted glass cards stacked
+// on top, matching the control centre.
 Rectangle {
     id: root
 
@@ -15,26 +17,26 @@ Rectangle {
 
     Behavior on implicitHeight {
         NumberAnimation {
-            duration: Theme.anim
-            easing.type: Easing.OutCubic
+            duration: Theme.animSnappy
+            easing.type: Theme.easeOutQuart
         }
     }
     radius: Theme.radius
-    color: Theme.bg
+    color: Theme.surfaceLow
     border.width: 1
-    border.color: Theme.border
+    border.color: Theme.glassBorder
+    clip: true
 
     Behavior on color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
         }
     }
     Behavior on border.color {
         ColorAnimation {
-            duration: Theme.anim
+            duration: Theme.animMicro
         }
     }
-    clip: true
 
     // swallow clicks so they don't reach the click-outside layer
     MouseArea {

@@ -63,6 +63,10 @@ Singleton {
         // The launcher used to ship with the Arch glyph. That glyph now means
         // "override the image logo", so only fold the old default forward —
         // a glyph the user chose themselves is kept.
+        // The Mono Fantasque Nerd Font variant ships tiny 9px icons compared
+        // with the full Nerd Font; fold the old default forward.
+        if (appearance.iconFont === "FantasqueSansM Nerd Font Mono")
+            appearance.iconFont = "FantasqueSansM Nerd Font";
         if (bar.launcherIcon === "\uf009")
             bar.launcherIcon = "";
         root.isLoaded = true;
@@ -110,11 +114,13 @@ Singleton {
                 property string accent: ""          // "" = use the preset's accent
                 property real opacity: 0.92
                 property int radius: 14
-                property string font: "JetBrainsMono Nerd Font"
-                property string iconFont: "JetBrainsMono Nerd Font"
+                property string font: "Departure Mono"
+                property string iconFont: "FantasqueSansM Nerd Font"
                 property int fontSize: 13
                 property bool animations: true
                 property int animDuration: 180
+                // Frosted glass cards, panels, bar and widgets over solid bases.
+                property bool glassmorphic: true
             }
 
             property JsonObject bar: JsonObject {
@@ -172,7 +178,6 @@ Singleton {
                 property int width: 400
                 property bool showSliders: true
                 property bool showTiles: true
-                property bool showMedia: true
                 property bool showStats: true
                 property bool showPower: true
                 property int nightLightTemp: 4000
@@ -240,8 +245,9 @@ Singleton {
                 property real activeOpacity: 0.95
                 property real inactiveOpacity: 0.9
                 property bool blur: true
-                property int blurSize: 6
-                property int blurPasses: 3
+                // Lightweight glass blur for Intel iGPU / low-end hardware.
+                property int blurSize: 5
+                property int blurPasses: 2
                 property bool shadow: true
                 property int shadowRange: 12
                 property int shadowPower: 3

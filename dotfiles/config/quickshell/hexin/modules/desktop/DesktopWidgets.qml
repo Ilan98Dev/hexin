@@ -516,9 +516,8 @@ Variants {
             ScaledContent {
                 factor: Config.desktop.statsScale
 
-                Card {
+                GlassCard {
                     width: Math.round(260 * win.scale)
-                    strong: true
                     spacing: 6
 
                     Meter {
@@ -565,9 +564,8 @@ Variants {
             ScaledContent {
                 factor: Config.desktop.mediaScale
 
-                Card {
+                GlassCard {
                     width: Math.round(260 * win.scale)
-                    strong: true
                     spacing: 4
 
                     CavaBars {
@@ -626,9 +624,8 @@ Variants {
             ScaledContent {
                 factor: Config.desktop.batteryScale
 
-                Card {
+                GlassCard {
                     width: Math.round(220 * win.scale)
-                    strong: true
                     spacing: 2
 
                     RowLayout {
