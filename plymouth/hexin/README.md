@@ -5,6 +5,10 @@ field, and a slim wipe bar at the bottom.
 
 ![Hexin Plymouth preview](../preview.png)
 
+Animated preview of the refresh loop (prompt, typing, caps-lock hint, fade-out):
+[`../preview.mp4`](../preview.mp4), rendered offline from `hexin.script` by
+[`../preview-video.py`](../preview-video.py).
+
 ## What changed from a plain static splash
 
 - **A proper LUKS field.** A rounded surface with a lock mark, accent password

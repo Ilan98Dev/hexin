@@ -52,7 +52,7 @@ compose "$TMP/password.png" "$THEME/field.png" "$field_x" "$field_y" "$TMP/passw
 magick "$THEME/lock.png" -resize "x${lock_h}" "$TMP/lock.png"
 compose "$TMP/password.png" "$TMP/lock.png" $(( field_x + 25 )) $(( field_y + (field_h - lock_h) / 2 )) "$TMP/password.png"
 
-magick "$THEME/bullets.png" -crop "105x16+0+0" +repage -resize "x${bullet_h}" "$TMP/bullets.png"
+magick "$THEME/bullets.png" -resize "x${bullet_h}" -crop "105x${bullet_h}+0+0" +repage "$TMP/bullets.png"
 compose "$TMP/password.png" "$TMP/bullets.png" $(( field_x + (field_w - 7 * bullet_unit) / 2 )) $(( field_y + (field_h - bullet_h) / 2 )) "$TMP/password.png"
 magick "$THEME/caret.png" -resize "2x${caret_h}" "$TMP/caret.png"
 compose "$TMP/password.png" "$TMP/caret.png" $(( field_x + (field_w + 7 * bullet_unit) / 2 + 3 )) $(( field_y + (field_h - caret_h) / 2 )) "$TMP/password.png"
