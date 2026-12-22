@@ -21,7 +21,7 @@ Singleton {
     }
 
     // Run a command in the configured terminal. Used by the System page for
-    // `hexin update`, `hexin doctor` and the journal: those are interactive
+    // `hexin system update`, `hexin system doctor` and the journal: those are interactive
     // (they may ask for a sudo password or want to page), so a detached
     // process would hide them. The command is passed as $1, never spliced into
     // shell text, so quotes and semicolons in it stay literal.

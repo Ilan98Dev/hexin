@@ -297,7 +297,7 @@ Singleton {
             }
 
             // Settings > System. The update checker is the same one the
-            // `hexin update --check` command uses (repo + AUR + Flatpak).
+            // `hexin system update --check` command uses (repo + AUR + Flatpak).
             property JsonObject system: JsonObject {
                 property bool updateNotifications: true
                 // hours | daily | weekly | monthly

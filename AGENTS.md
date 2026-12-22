@@ -31,7 +31,7 @@ This directory is the canonical monorepo. The older standalone repositories
 │   ├── bin/                  # → ~/.local/bin (hexin-theme-sync, hexin-plymouth, …)
 │   └── README.md             # full shell feature and keybind docs
 ├── hexin-bin/
-│   ├── cli/                  # Rust CLI source (Cargo.toml, src/main.rs)
+│   ├── cli/                  # Rust CLI source (Cargo.toml, src/{main,shell,controls,config_cmd,system,util}.rs)
 │   ├── hexin-build/          # PKGBUILD + makepkg output (ignored)
 │   └── repo/                 # optional local mirror of the published repo branch
 ├── installers/
@@ -51,7 +51,7 @@ This directory is the canonical monorepo. The older standalone repositories
 |---|---|
 | Desktop shell | QML / Qt 6 via Quickshell (`qs`), Hyprland 0.55+ Lua config |
 | Helper scripts | Bash (`hexin-snapshot`, `hexin-diagnostics`, `hexin-theme-sync`, `hexin-plymouth`, …) |
-| CLI | Rust (`clap`), subcommands `materialize`, `doctor`, `backup`, `restore`, `update` |
+| CLI | Rust (`clap`), grouped subcommands `shell`, `panel`, `desktop`, `agent`, `config`, `system`; aliases `update`, `materialize`, `doctor`, `backup`, `restore` |
 | Installers | Go + Bubble Tea v2 / Lip Gloss v2 TUI, Bash backends |
 | Greeter | SDDM / QML |
 | Boot splash | Plymouth `script` plugin (sprite-based) |
@@ -94,7 +94,7 @@ HEXIN_SIM_FAIL=1 ./hexin-installer --sim
 HEXIN_SIM_FAIL=1 ./hexin-shell-installer --sim
 
 # Package
-PKGREL=4 ./scripts/build-package.sh
+PKGREL=1 ./scripts/build-package.sh
 ./scripts/publish-repo.sh --yes                 # publishes hexin-bin repo branch
 
 # Optional full-disk backend test in a privileged container (cached rootfs)
@@ -131,6 +131,10 @@ PKGREL=4 ./scripts/build-package.sh
   with **N** default whenever `~/.config/hypr` already exists. `--force` must
   not bypass the question; a missing tree is created without prompting.
 - **`hexin update`** must always run `hexin materialize --force` last.
+- The grouped `hexin shell|panel|desktop|agent|config|system` CLI is the
+  canonical command surface. Keep the top-level `update`, `materialize`,
+  `doctor`, `backup` and `restore` aliases working — the installers and
+  packaged helpers still call them.
 - **Hyprland IPC:** Lua-configured Hyprland rejects `hyprctl keyword`; use
   `hyprctl eval 'hl.config(...)'`, `hl.monitor(...)` or
   `hyprctl dispatch 'hl.dsp.*(...)'`.

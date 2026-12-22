@@ -128,12 +128,12 @@ The installer:
 3. adds the `[hexin]` repository, installs the official packages with `pacman`,
    then the AUR packages with `paru`/`yay` if requested;
 4. backs up your current `~/.config/{hypr,quickshell/hexin,hexin,matugen}` and
-   runs `hexin materialize` (`--force --no-reload` after a backup) to lay down
+   runs `hexin system materialize` (`--force --no-reload` after a backup) to lay down
    the configs and helpers;
 5. adds the palette include to `~/.config/kitty/kitty.conf`;
 6. enables `NetworkManager`, `bluetooth` and the user `ydotool.service`, and
    selects the Hexin SDDM greeter and Plymouth splash when themes were chosen;
-7. runs `hexin doctor` and reports anything still missing.
+7. runs `hexin system doctor` and reports anything still missing.
 
 It **never touches your wallpaper folder**. The default wallpaper is bundled with
 the shell; Settings → Wallpaper points at `~/Pictures/Wallpapers` only when you
@@ -322,12 +322,12 @@ end
 
 **Settings → System** is the maintenance page. It reads the machine (distribution,
 kernel, host, uptime, CPU, GPU, memory, root disk, session, Hexin version) and the
-same update check the CLI uses (`hexin update --check`: repository, AUR and
+same update check the CLI uses (`hexin system update --check`: repository, AUR and
 Flatpak). While packages are waiting, a count pill appears in the bar; clicking it
 opens this page.
 
 The page also shows failed systemd units (system and user), recent journal errors,
-config backups from `hexin backup`, and Btrfs snapshots. Actions run in your
+config backups from `hexin system backup`, and Btrfs snapshots. Actions run in your
 configured terminal, so an update or the full journal can ask for a password or
 page normally. **Copy diagnostics** runs `hexin-diagnostics` and puts a read-only
 report on the clipboard — useful when filing an issue.
@@ -374,9 +374,36 @@ They live on their own layer between the wallpaper and normal windows. The layer
 accepts pointer input for dragging, while the bar and normal windows sit above it
 and receive clicks first — so drag them with the desktop exposed.
 
-### IPC
+### CLI and IPC
 
-Everything is scriptable:
+The `hexin` CLI groups desktop commands by area:
+
+```bash
+hexin shell status | reload | restart | kill | logs -f
+hexin panel toggle control | notifications | music | launcher | spotlight
+hexin panel toggle clipboard | wallpaper | keybinds | settings | agent
+hexin panel close | lock
+hexin desktop notify "Title" "Body"
+hexin desktop audio up | down | mute | mic-mute
+hexin desktop brightness up | down
+hexin desktop media play-pause | next | previous
+hexin desktop notifications dnd | clear
+hexin desktop gamemode | gamebar | caffeine | nightlight | screenshot
+hexin desktop record region | fullscreen | stop | toggle
+hexin desktop welcome open | close | dismiss | reset
+hexin config settings path | show | get <key> | set <key> <value>
+hexin config theme list | current | set <preset> | sync
+hexin config wallpaper list | current | set <path> | default | none | random
+hexin agent toggle | open | hide | ask "What is using port 8080?"
+hexin system update [--check] | materialize | doctor | backup | restore
+hexin system diagnostics | snapshot list
+```
+
+`hexin --help` and `hexin <group> --help` list every command. The older
+top-level `hexin update`, `materialize`, `doctor`, `backup` and `restore`
+commands remain as aliases for installers and scripts.
+
+Everything is also directly scriptable over Quickshell IPC:
 
 ```bash
 qs ipc -c hexin call panels toggle control
@@ -397,7 +424,9 @@ qs ipc -c hexin call hexinagent ask "What is using port 8080?"
 qs ipc -c hexin call shell reload | lock
 ```
 
-`qs ipc -c hexin show` lists every target and function.
+`qs ipc -c hexin show` lists every target and function, and
+`hexin shell ipc <target> <method> [args...]` is a shortcut that uses Hexin's
+config automatically.
 
 ## Project structure
 

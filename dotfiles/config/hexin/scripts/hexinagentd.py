@@ -649,7 +649,7 @@ TOOL_SPECS = [
     },
     {
         "name": "run_command",
-        "description": "Run a shell command and return its combined stdout/stderr and exit code. This needs the user's approval. Desktop actions go through `qs ipc -c hexin call ...`. Hyprland actions use the Lua dispatchers, e.g. `hyprctl dispatch 'hl.dsp.focus({workspace = 3})'`; legacy words like `workspace 3` fail on Hyprland 0.57. To install packages, prefer the official repos: `sudo pacman -S --needed <pkg>`. Only if the package is not in the repos and is available on the AUR, use `yay -S --needed <pkg>`. For coding projects, pass `cwd` (a project name like `my-app` resolves under ~/Projects/HexinAgent) and run the project's real build/test command there.",
+        "description": "Run a shell command and return its combined stdout/stderr and exit code. This needs the user's approval. Control the shell with the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`); run `hexin --help` for usage. Hyprland actions use the Lua dispatchers, e.g. `hyprctl dispatch 'hl.dsp.focus({workspace = 3})'`; legacy words like `workspace 3` fail on Hyprland 0.57. To install packages, prefer the official repos: `sudo pacman -S --needed <pkg>`. Only if the package is not in the repos and is available on the AUR, use `yay -S --needed <pkg>`. For coding projects, pass `cwd` (a project name like `my-app` resolves under ~/Projects/HexinAgent) and run the project's real build/test command there.",
         "parameters": {
             "type": "object",
             "properties": {

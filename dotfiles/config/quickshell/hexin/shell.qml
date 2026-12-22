@@ -224,6 +224,9 @@ ShellRoot {
         function reload(): void {
             Quickshell.reload(false);
         }
+        function resetSettings(): void {
+            Config.resetAll();
+        }
     }
 
     IpcHandler {

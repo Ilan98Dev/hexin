@@ -8,7 +8,7 @@ import qs.config
 // Distro-level system state for Settings ▸ System and the update badge.
 //
 // Nothing here writes to the system. The page can start the packaged helpers
-// (`hexin update`, `hexin doctor`, `hexin backup`, `hexin-snapshot`) in a
+// (`hexin system ...`, `hexin-snapshot`) in a
 // terminal or through pkexec, but this singleton only reads.
 Singleton {
     id: root
@@ -158,11 +158,11 @@ Singleton {
 
     // ───────────── actions ─────────────
     function runUpdate() {
-        Actions.runInTerminal("hexin update");
+        Actions.runInTerminal("hexin system update");
     }
 
     function runDoctor() {
-        Actions.runInTerminal("hexin doctor");
+        Actions.runInTerminal("hexin system doctor");
     }
 
     function openJournal() {
@@ -176,7 +176,7 @@ Singleton {
     }
 
     function restoreBackup() {
-        Actions.runInTerminal("hexin restore");
+        Actions.runInTerminal("hexin system restore");
     }
 
     function createSnapshot() {
@@ -439,7 +439,7 @@ Singleton {
     // ───────────── updates ─────────────
     Timer {
         // One cheap tick decides whether the configured rhythm is due. The
-        // real check (`hexin update --check`, read-only) only runs then.
+        // real check (`hexin system update --check`, read-only) only runs then.
         interval: 60 * 1000
         running: true
         repeat: true
@@ -453,7 +453,7 @@ Singleton {
     Process {
         id: updateProc
         command: ["sh", "-c",
-            "if command -v hexin >/dev/null 2>&1; then hexin update --check 2>/dev/null; " +
+            "if command -v hexin >/dev/null 2>&1; then hexin system update --check 2>/dev/null; " +
             "elif command -v checkupdates >/dev/null 2>&1; then checkupdates 2>/dev/null; " +
             "else pacman -Qu 2>/dev/null; fi"]
         stdout: StdioCollector {
@@ -479,7 +479,7 @@ Singleton {
 
     Process {
         id: doctorProc
-        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin doctor --json 2>/dev/null"]
+        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin system doctor --json 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: root.parseDoctor(text)
         }
@@ -497,7 +497,7 @@ Singleton {
 
     Process {
         id: backupsProc
-        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin restore --list 2>/dev/null"]
+        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin system restore --list 2>/dev/null"]
         stdout: StdioCollector {
             onStreamFinished: root.parseBackups(text)
         }
@@ -505,7 +505,7 @@ Singleton {
 
     Process {
         id: backupProc
-        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin backup 2>&1"]
+        command: ["sh", "-c", "command -v hexin >/dev/null 2>&1 && hexin system backup 2>&1"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const t = text.trim();
