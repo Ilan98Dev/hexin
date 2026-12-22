@@ -192,7 +192,7 @@ LiquidGlassCard {
                 anchors.fill: parent
                 radius: controlPane.radius
                 color: "white"
-                visible: false
+                visible: bgArt.status === Image.Ready
                 layer.enabled: true
             }
 
