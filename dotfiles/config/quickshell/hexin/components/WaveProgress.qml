@@ -11,6 +11,10 @@ Item {
     property real to: 1
     property real value: 0
     property bool playing: false
+    property color fillColor: Theme.accent
+    property color trackColor: Theme.text
+    property color knobBorderColor: Theme.surfaceLowest
+    property real trackOpacity: 0.18
 
     signal moved(real newValue)
 
@@ -46,7 +50,7 @@ Item {
     Timer {
         interval: 60
         repeat: true
-        running: root.playing && root.visible
+        running: root.playing && root.visible && Theme.anim > 0
         onTriggered: {
             root.phase += 0.42;
             canvas.requestPaint();
@@ -59,6 +63,10 @@ Item {
     onValueChanged: canvas.requestPaint()
     onPlayingChanged: canvas.requestPaint()
     onRatioChanged: canvas.requestPaint()
+    onFillColorChanged: canvas.requestPaint()
+    onTrackColorChanged: canvas.requestPaint()
+    onKnobBorderColorChanged: canvas.requestPaint()
+    onTrackOpacityChanged: canvas.requestPaint()
 
     Canvas {
         id: canvas
@@ -78,8 +86,8 @@ Item {
             const midY = h / 2;
             const maxAmp = Math.max(2, h * 0.5 - 3);
             const filledUntil = startX + root.ratio * used;
-            const active = root.css(Theme.accent, 1);
-            const idle = root.css(Theme.text, 0.18);
+            const active = root.css(root.fillColor, 1);
+            const idle = root.css(root.trackColor, root.trackOpacity);
 
             ctx.lineCap = "round";
             ctx.lineWidth = root.barWidth;
@@ -100,7 +108,7 @@ Item {
             ctx.fillStyle = active;
             ctx.fill();
             ctx.lineWidth = 2;
-            ctx.strokeStyle = root.css(Theme.surfaceLowest, 0.9);
+            ctx.strokeStyle = root.css(root.knobBorderColor, 0.9);
             ctx.stroke();
         }
     }
@@ -113,6 +121,11 @@ Item {
         onPositionChanged: mouse => {
             if (pressed)
                 root.emitFor(mouse.x);
+        }
+        onWheel: wheel => {
+            const inc = (root.to - root.from) * 0.02;
+            const next = root.value + (wheel.angleDelta.y > 0 ? inc : -inc);
+            root.moved(Math.max(root.from, Math.min(root.to, next)));
         }
     }
 }

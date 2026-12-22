@@ -15,6 +15,12 @@ LiquidGlassCard {
     property bool autoScrollPaused: false
     property bool autoScrolling: false
 
+    // The cover card always has a dark backdrop and light foreground, so the
+    // track text stays readable on dark covers and in light themes alike.
+    readonly property color coverBase: "#17171d"
+    readonly property color coverInk: "#f5f5f8"
+    readonly property color coverInkMuted: "#cdced8"
+
     readonly property var p: Media.player
     readonly property int activeLine: {
         if (Lyrics.status !== "synced" || !Lyrics.lines || Lyrics.lines.length === 0)
@@ -161,9 +167,9 @@ LiquidGlassCard {
             Layout.preferredWidth: 252
             Layout.fillHeight: true
             radius: Theme.radiusSmall + 4
-            color: Theme.card
+            color: root.coverBase
             border.width: 1
-            border.color: Theme.border
+            border.color: Qt.alpha(root.coverInk, 0.16)
             clip: true
 
             // The album art fills the pane, zoomed in and blurred so it reads
@@ -205,24 +211,24 @@ LiquidGlassCard {
                 blur: 0.4
                 blurMax: 24
                 saturation: -0.05
-                brightness: -0.12
+                brightness: -0.18
                 maskEnabled: true
                 maskSource: bgMask
             }
 
-            // Scrim keeps the text and controls legible over bright covers.
+            // Scrim keeps the light foreground legible over bright covers.
             Rectangle {
                 anchors.fill: parent
                 radius: controlPane.radius
                 visible: bgArt.status === Image.Ready
-                color: Qt.rgba(0.02, 0.02, 0.04, 0.32)
+                color: Qt.rgba(0.02, 0.02, 0.04, 0.52)
             }
 
             Glyph {
                 anchors.centerIn: parent
                 visible: bgArt.status !== Image.Ready
                 text: Icons.music
-                color: Theme.subtext
+                color: root.coverInkMuted
                 font.pixelSize: 46
                 opacity: 0.35
             }
@@ -239,6 +245,7 @@ LiquidGlassCard {
                     Txt {
                         Layout.fillWidth: true
                         text: Media.title !== "" ? Media.title : "Nothing playing"
+                        color: root.coverInk
                         font.pixelSize: Theme.fontSize + 2
                         font.bold: true
                         wrapMode: Text.Wrap
@@ -249,14 +256,14 @@ LiquidGlassCard {
                         Layout.fillWidth: true
                         visible: text !== ""
                         text: Media.artist !== "" ? Media.artist : (root.p ? root.p.identity : "")
-                        color: Theme.subtext
+                        color: root.coverInkMuted
                         elide: Text.ElideRight
                     }
                     Txt {
                         Layout.fillWidth: true
                         visible: text !== ""
                         text: root.p ? (root.p.trackAlbum || "") : ""
-                        color: Theme.subtext
+                        color: root.coverInkMuted
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight
                     }
@@ -281,6 +288,10 @@ LiquidGlassCard {
                         to: root.p ? Math.max(1, root.p.length) : 1
                         value: root.p ? Math.max(0, Math.min(root.p.length, root.p.position)) : 0
                         playing: Media.playing
+                        fillColor: Theme.accent
+                        trackColor: root.coverInk
+                        knobBorderColor: root.coverBase
+                        trackOpacity: 0.22
                         onMoved: v => {
                             if (root.p && root.p.canSeek)
                                 root.p.position = v;
@@ -292,7 +303,7 @@ LiquidGlassCard {
 
                         Txt {
                             text: root.p ? Time.duration(root.p.position) : "0:00"
-                            color: Theme.subtext
+                            color: root.coverInkMuted
                             font.pixelSize: Theme.fontSmall
                         }
                         Item {
@@ -300,7 +311,7 @@ LiquidGlassCard {
                         }
                         Txt {
                             text: root.p ? Time.duration(root.p.length) : "0:00"
-                            color: Theme.subtext
+                            color: root.coverInkMuted
                             font.pixelSize: Theme.fontSmall
                         }
                     }
@@ -312,6 +323,7 @@ LiquidGlassCard {
 
                     IconButton {
                         glyph: Icons.prev
+                        iconColor: root.coverInk
                         glyphSize: Theme.fontSize + 2
                         size: 32
                         enabled: root.p !== null && root.p.canGoPrevious
@@ -359,6 +371,7 @@ LiquidGlassCard {
 
                     IconButton {
                         glyph: Icons.next
+                        iconColor: root.coverInk
                         glyphSize: Theme.fontSize + 2
                         size: 32
                         enabled: root.p !== null && root.p.canGoNext
