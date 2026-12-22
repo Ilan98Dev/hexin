@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import qs.config
 import qs.services
@@ -15,7 +16,6 @@ LiquidGlassCard {
     property bool autoScrolling: false
 
     readonly property var p: Media.player
-    readonly property int coverSize: Math.max(120, Math.min(186, root.height - 250))
     readonly property int activeLine: {
         if (Lyrics.status !== "synced" || !Lyrics.lines || Lyrics.lines.length === 0)
             return -1;
@@ -61,8 +61,8 @@ LiquidGlassCard {
         resumeScrollTimer.restart();
     }
 
-    implicitWidth: 640
-    implicitHeight: Math.min(maxHeight, 436)
+    implicitWidth: 620
+    implicitHeight: Math.min(maxHeight, 330)
     elevation: 2
     clip: true
 
@@ -151,190 +151,220 @@ LiquidGlassCard {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 14
+        anchors.margins: 12
+        spacing: 12
 
-        // ───────────── left: cover, track, controls ─────────────
-        ColumnLayout {
-            Layout.preferredWidth: root.coverSize
+        // ───────────── left: cover backdrop, track, controls ─────────────
+        Rectangle {
+            id: controlPane
+
+            Layout.preferredWidth: 252
             Layout.fillHeight: true
-            spacing: 10
+            radius: Theme.radiusSmall + 4
+            color: Theme.card
+            border.width: 1
+            border.color: Theme.border
+            clip: true
 
-            Rectangle {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: root.coverSize
-                Layout.preferredHeight: root.coverSize
-                radius: Theme.radiusSmall
-                color: Theme.card
-                border.width: 1
-                border.color: Theme.border
+            // The album art fills the pane, zoomed in and blurred so it reads
+            // as a tinted backdrop instead of a separate thumbnail.
+            Item {
+                id: bgSource
+                anchors.fill: parent
                 clip: true
+                visible: false
 
                 Image {
-                    id: cover
-                    anchors.fill: parent
+                    id: bgArt
+                    anchors.centerIn: parent
+                    width: parent.width * 1.35
+                    height: parent.height * 1.35
                     source: Media.art
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    visible: status === Image.Ready
-                    opacity: visible ? 1 : 0
+                    smooth: true
+                    mipmap: true
+                }
+            }
 
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: Theme.anim
-                        }
-                    }
-                }
-                Glyph {
-                    anchors.centerIn: parent
-                    visible: cover.status !== Image.Ready
-                    text: Icons.music
-                    color: Theme.subtext
-                    font.pixelSize: Math.round(root.coverSize * 0.24)
-                    opacity: 0.5
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.radiusSmall
-                    color: "transparent"
-                    border.width: 1
-                    border.color: Theme.border
-                }
+            Rectangle {
+                id: bgMask
+                anchors.fill: parent
+                radius: controlPane.radius
+                color: "white"
+                visible: false
+                layer.enabled: true
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                source: bgSource
+                visible: bgArt.status === Image.Ready
+                blurEnabled: true
+                blur: 0.4
+                blurMax: 24
+                saturation: -0.05
+                brightness: -0.12
+                maskEnabled: true
+                maskSource: bgMask
+            }
+
+            // Scrim keeps the text and controls legible over bright covers.
+            Rectangle {
+                anchors.fill: parent
+                radius: controlPane.radius
+                visible: bgArt.status === Image.Ready
+                color: Qt.rgba(0.02, 0.02, 0.04, 0.32)
+            }
+
+            Glyph {
+                anchors.centerIn: parent
+                visible: bgArt.status !== Image.Ready
+                text: Icons.music
+                color: Theme.subtext
+                font.pixelSize: 46
+                opacity: 0.35
             }
 
             ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 8
 
-                Txt {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: Media.title !== "" ? Media.title : "Nothing playing"
-                    font.pixelSize: Theme.fontSize + 3
-                    font.bold: true
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
-                }
-                Txt {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: Media.artist !== "" ? Media.artist : (root.p ? root.p.identity : "")
-                    color: Theme.subtext
-                    elide: Text.ElideRight
-                }
-                Txt {
-                    Layout.fillWidth: true
-                    visible: text !== ""
-                    text: root.p ? (root.p.trackAlbum || "") : ""
-                    color: Theme.subtext
-                    font.pixelSize: Theme.fontSmall
-                    elide: Text.ElideRight
-                }
-            }
-
-            Item {
-                Layout.fillHeight: true
-                Layout.minimumHeight: 0
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.p !== null && root.p.length > 0
-                spacing: 2
-
-                SliderBar {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 20
-                    enabled: root.p !== null && root.p.canSeek
-                    opacity: enabled ? 1 : 0.65
-                    from: 0
-                    to: root.p ? Math.max(1, root.p.length) : 1
-                    value: root.p ? Math.max(0, Math.min(root.p.length, root.p.position)) : 0
-                    onMoved: v => {
-                        if (root.p && root.p.canSeek)
-                            root.p.position = v;
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 2
 
                     Txt {
-                        text: root.p ? Time.duration(root.p.position) : "0:00"
-                        color: Theme.subtext
-                        font.pixelSize: Theme.fontSmall
-                    }
-                    Item {
                         Layout.fillWidth: true
+                        text: Media.title !== "" ? Media.title : "Nothing playing"
+                        font.pixelSize: Theme.fontSize + 2
+                        font.bold: true
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
                     }
                     Txt {
-                        text: root.p ? Time.duration(root.p.length) : "0:00"
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: Media.artist !== "" ? Media.artist : (root.p ? root.p.identity : "")
+                        color: Theme.subtext
+                        elide: Text.ElideRight
+                    }
+                    Txt {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: root.p ? (root.p.trackAlbum || "") : ""
                         color: Theme.subtext
                         font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
                     }
                 }
-            }
 
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 2
-                spacing: 12
-
-                IconButton {
-                    glyph: Icons.prev
-                    glyphSize: Theme.fontSize + 3
-                    size: 34
-                    enabled: root.p !== null && root.p.canGoPrevious
-                    opacity: enabled ? 1 : 0.35
-                    onClicked: if (root.p && root.p.canGoPrevious)
-                        root.p.previous()
+                Item {
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 4
                 }
 
-                Rectangle {
-                    id: playButton
-                    implicitWidth: 46
-                    implicitHeight: 46
-                    radius: 23
-                    color: Theme.accent
-                    opacity: root.p !== null && root.p.canTogglePlaying ? 1 : 0.4
-                    scale: playMa.pressed ? 0.9 : (playMa.containsMouse ? 1.05 : 1)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.p !== null && root.p.length > 0
+                    spacing: 2
 
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: Theme.animFast
+                    WaveProgress {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        enabled: root.p !== null && root.p.canSeek
+                        opacity: enabled ? 1 : 0.65
+                        from: 0
+                        to: root.p ? Math.max(1, root.p.length) : 1
+                        value: root.p ? Math.max(0, Math.min(root.p.length, root.p.position)) : 0
+                        playing: Media.playing
+                        onMoved: v => {
+                            if (root.p && root.p.canSeek)
+                                root.p.position = v;
                         }
                     }
-                    Behavior on scale {
-                        NumberAnimation {
-                            duration: Theme.animFast
-                            easing.type: Easing.OutCubic
-                        }
-                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
 
-                    Glyph {
-                        anchors.centerIn: parent
-                        text: Media.playing ? Icons.pause : Icons.play
-                        color: Theme.onAccent
-                        font.pixelSize: Theme.fontSize + 5
-                    }
-                    MouseArea {
-                        id: playMa
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: if (root.p && root.p.canTogglePlaying)
-                            root.p.togglePlaying()
+                        Txt {
+                            text: root.p ? Time.duration(root.p.position) : "0:00"
+                            color: Theme.subtext
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Item {
+                            Layout.fillWidth: true
+                        }
+                        Txt {
+                            text: root.p ? Time.duration(root.p.length) : "0:00"
+                            color: Theme.subtext
+                            font.pixelSize: Theme.fontSmall
+                        }
                     }
                 }
 
-                IconButton {
-                    glyph: Icons.next
-                    glyphSize: Theme.fontSize + 3
-                    size: 34
-                    enabled: root.p !== null && root.p.canGoNext
-                    opacity: enabled ? 1 : 0.35
-                    onClicked: if (root.p && root.p.canGoNext)
-                        root.p.next()
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 12
+
+                    IconButton {
+                        glyph: Icons.prev
+                        glyphSize: Theme.fontSize + 2
+                        size: 32
+                        enabled: root.p !== null && root.p.canGoPrevious
+                        opacity: enabled ? 1 : 0.35
+                        onClicked: if (root.p && root.p.canGoPrevious)
+                            root.p.previous()
+                    }
+
+                    Rectangle {
+                        id: playButton
+                        implicitWidth: 42
+                        implicitHeight: 42
+                        radius: 21
+                        color: Theme.accent
+                        opacity: root.p !== null && root.p.canTogglePlaying ? 1 : 0.4
+                        scale: playMa.pressed ? 0.9 : (playMa.containsMouse ? 1.05 : 1)
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Theme.animFast
+                            }
+                        }
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: Theme.animFast
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Glyph {
+                            anchors.centerIn: parent
+                            text: Media.playing ? Icons.pause : Icons.play
+                            color: Theme.onAccent
+                            font.pixelSize: Theme.fontSize + 4
+                        }
+                        MouseArea {
+                            id: playMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: if (root.p && root.p.canTogglePlaying)
+                                root.p.togglePlaying()
+                        }
+                    }
+
+                    IconButton {
+                        glyph: Icons.next
+                        glyphSize: Theme.fontSize + 2
+                        size: 32
+                        enabled: root.p !== null && root.p.canGoNext
+                        opacity: enabled ? 1 : 0.35
+                        onClicked: if (root.p && root.p.canGoNext)
+                            root.p.next()
+                    }
                 }
             }
         }
