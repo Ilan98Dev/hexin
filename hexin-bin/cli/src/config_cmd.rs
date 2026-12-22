@@ -36,7 +36,7 @@ pub enum SettingsAction {
     Export { dst: Option<PathBuf> },
     /// Validate and import settings from a JSON file (backs up current file).
     Import { src: PathBuf },
-    /// Back up and reset settings.json so the shell regenerates defaults.
+    /// Back up and reset settings.json, reloading a running shell with defaults.
     Reset {
         /// Skip the confirmation prompt.
         #[arg(long)]
@@ -268,9 +268,41 @@ pub fn cmd_settings(action: SettingsAction) -> Result<()> {
             }
             let backup = path.with_file_name("settings.json.pre-reset");
             fs::copy(&path, &backup)?;
+            let target = crate::shell::active_shell_target_or_fallback();
+            if crate::shell::target_running(&target) {
+                if crate::shell::reset_settings_over_ipc(&target) {
+                    println!(
+                        "{} Reset {} (backup: {}); reloading shell with defaults.",
+                        green("reset"),
+                        path.display(),
+                        backup.display()
+                    );
+                    return Ok(());
+                }
+                // An older shell may not expose resetSettings yet. Stop it
+                // before deleting the file so it cannot write its in-memory
+                // settings back while the file is missing.
+                crate::shell::kill_shell_quiet();
+                fs::remove_file(&path)?;
+                match crate::shell::start_target(&target) {
+                    Ok(()) => println!(
+                        "{} Stopped the shell, reset {} (backup: {}), and restarted it with defaults.",
+                        green("reset"),
+                        path.display(),
+                        backup.display()
+                    ),
+                    Err(error) => println!(
+                        "{} Stopped the shell and reset {} (backup: {}); start it to regenerate defaults ({error}).",
+                        green("reset"),
+                        path.display(),
+                        backup.display()
+                    ),
+                }
+                return Ok(());
+            }
             fs::remove_file(&path)?;
             println!(
-                "{} Removed {} (backup: {}); reload shell to regenerate defaults.",
+                "{} Removed {} (backup: {}); the next shell start regenerates defaults.",
                 green("reset"),
                 path.display(),
                 backup.display()

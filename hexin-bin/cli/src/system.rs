@@ -6,11 +6,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::shell::{shell_reload, start_shell};
+use crate::shell::{shell_reload, shell_running, start_shell};
 use crate::util::{
     APP, CONFIG_DIRS, DEFAULT_BIN_SRC, DEFAULT_CONFIGS_SRC, EXTRA_FILES, PROTECTED_FILES, Result,
-    SHELL_CONFIG, backups_root, bin_in_path, config_root, green, home, is_executable_file,
-    json_escape, red, resolve_helper, state_root, warn, yellow,
+    backups_root, bin_in_path, config_root, green, home, is_executable_file, json_escape, red,
+    resolve_helper, state_root, warn, yellow,
 };
 
 #[derive(Subcommand)]
@@ -1136,8 +1136,7 @@ fn check_hyprland_config() -> Finding {
 fn check_shell_running() -> Finding {
     match Command::new("qs").args(["list", "--all"]).output() {
         Ok(output) if output.status.success() => {
-            let text = String::from_utf8_lossy(&output.stdout);
-            if text.contains(SHELL_CONFIG) {
+            if shell_running() {
                 Finding::ok("Hexin shell is running")
             } else {
                 Finding::warn("Hexin shell is not running (`hexin shell run --daemon`)")

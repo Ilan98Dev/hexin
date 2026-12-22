@@ -350,52 +350,60 @@ mod tests {
 
     #[test]
     fn qs_args_inject_target_like_dms() {
-        let pkg = Path::new("/usr/share/hexin/configs/quickshell/hexin");
+        let user = shell::ShellTarget {
+            dir: PathBuf::from("/home/tester/.config/quickshell/hexin"),
+            use_config_name: true,
+        };
+        let pkg = shell::ShellTarget {
+            dir: PathBuf::from("/usr/share/hexin/configs/quickshell/hexin"),
+            use_config_name: false,
+        };
+        assert_eq!(shell::build_qs_args(&s(&[]), &user), s(&["-c", "hexin"]));
         assert_eq!(
-            shell::build_qs_args(&s(&[]), true, pkg),
-            s(&["-c", "hexin"])
-        );
-        assert_eq!(
-            shell::build_qs_args(&s(&[]), false, pkg),
+            shell::build_qs_args(&s(&[]), &pkg),
             s(&["-p", "/usr/share/hexin/configs/quickshell/hexin"])
         );
         assert_eq!(
-            shell::build_qs_args(&s(&["-d"]), true, pkg),
+            shell::build_qs_args(&s(&["-d"]), &user),
             s(&["-c", "hexin", "-d"])
         );
         assert_eq!(
-            shell::build_qs_args(&s(&["ipc", "call", "shell", "reload"]), true, pkg),
+            shell::build_qs_args(&s(&["ipc", "call", "shell", "reload"]), &user),
             s(&["ipc", "-c", "hexin", "call", "shell", "reload"])
         );
         assert_eq!(
-            shell::build_qs_args(&s(&["kill"]), false, pkg),
+            shell::build_qs_args(&s(&["kill"]), &pkg),
             s(&["kill", "-p", "/usr/share/hexin/configs/quickshell/hexin"])
         );
         // Explicit target or standalone flags stay untouched.
         assert_eq!(
-            shell::build_qs_args(&s(&["-p", "/tmp/dev"]), true, pkg),
+            shell::build_qs_args(&s(&["-p", "/tmp/dev"]), &user),
             s(&["-p", "/tmp/dev"])
         );
-        assert_eq!(
-            shell::build_qs_args(&s(&["--help"]), true, pkg),
-            s(&["--help"])
-        );
-        assert_eq!(shell::build_qs_args(&s(&["list"]), true, pkg), s(&["list"]));
+        assert_eq!(shell::build_qs_args(&s(&["--help"]), &user), s(&["--help"]));
+        assert_eq!(shell::build_qs_args(&s(&["list"]), &user), s(&["list"]));
     }
 
     #[test]
     fn ipc_args_accept_shorthand_and_explicit_call() {
-        let pkg = Path::new("/usr/share/hexin/configs/quickshell/hexin");
+        let user = shell::ShellTarget {
+            dir: PathBuf::from("/home/tester/.config/quickshell/hexin"),
+            use_config_name: true,
+        };
+        let pkg = shell::ShellTarget {
+            dir: PathBuf::from("/usr/share/hexin/configs/quickshell/hexin"),
+            use_config_name: false,
+        };
         assert_eq!(
-            shell::build_ipc_args(&s(&[]), true, pkg),
+            shell::build_ipc_args(&s(&[]), &user),
             s(&["ipc", "-c", "hexin", "show"])
         );
         assert_eq!(
-            shell::build_ipc_args(&s(&["panels", "toggle", "control"]), true, pkg),
+            shell::build_ipc_args(&s(&["panels", "toggle", "control"]), &user),
             s(&["ipc", "-c", "hexin", "call", "panels", "toggle", "control"])
         );
         assert_eq!(
-            shell::build_ipc_args(&s(&["call", "audio", "up"]), false, pkg),
+            shell::build_ipc_args(&s(&["call", "audio", "up"]), &pkg),
             s(&[
                 "ipc",
                 "-p",

@@ -1,13 +1,14 @@
 use clap::Subcommand;
+use std::collections::VecDeque;
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use crate::util::{
-    Result, SHELL_CONFIG, backups_root, bin_in_path, cyan, dim, green, json_escape,
-    packaged_shell_dir, red, resolve_shell_dir, settings_path, shell_log_path, user_shell_dir,
-    yellow,
+    APP, Result, SHELL_CONFIG, atomic_write, backups_root, bin_in_path, cyan, dim, green,
+    json_escape, packaged_shell_dir, red, resolve_shell_dir, settings_path, shell_log_path,
+    state_root, user_shell_dir, yellow,
 };
 
 /// Known Hexin IPC endpoints (matches `shell.qml`).
@@ -22,7 +23,7 @@ pub const IPC_SPEC: &[(&str, &str)] = &[
     ("media", "playPause | next | previous"),
     (
         "shell",
-        "toggle <panel> | open <panel> | close | lock | reload",
+        "toggle <panel> | open <panel> | close | lock | reload | resetSettings",
     ),
     (
         "actions",
@@ -34,6 +35,120 @@ pub const IPC_SPEC: &[(&str, &str)] = &[
     ),
     ("recorder", "fullscreen | region | stop | toggle"),
 ];
+
+/// The Quickshell config target used for launch, IPC, reload and stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShellTarget {
+    pub dir: PathBuf,
+    pub use_config_name: bool,
+}
+
+impl ShellTarget {
+    pub fn selector_args(&self) -> Vec<String> {
+        if self.use_config_name {
+            vec!["-c".to_string(), SHELL_CONFIG.to_string()]
+        } else {
+            vec!["-p".to_string(), self.dir.to_string_lossy().into_owned()]
+        }
+    }
+
+    fn config_path(&self) -> PathBuf {
+        if self.dir.is_file() {
+            self.dir.clone()
+        } else {
+            self.dir.join("shell.qml")
+        }
+    }
+}
+
+fn shell_selection_path() -> Result<PathBuf> {
+    Ok(state_root()?.join(APP).join("shell-path"))
+}
+
+fn read_shell_selection(path: &Path) -> Option<PathBuf> {
+    let raw = fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(trimmed))
+    }
+}
+
+fn write_shell_selection(path: &Path, dir: &Path) -> Result<()> {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let mut text = canonical.to_string_lossy().into_owned();
+    text.push('\n');
+    atomic_write(path, text.as_bytes())
+}
+
+fn remember_shell_target(target: &ShellTarget) -> Result<()> {
+    let path = shell_selection_path()?;
+    if target.use_config_name {
+        if path.exists() {
+            let _ = fs::remove_file(path);
+        }
+        return Ok(());
+    }
+    write_shell_selection(&path, &target.dir)
+}
+
+fn saved_shell_target() -> Option<ShellTarget> {
+    let file = shell_selection_path().ok()?;
+    let saved = read_shell_selection(&file)?;
+    if saved.join("shell.qml").is_file() {
+        let dir = fs::canonicalize(&saved).unwrap_or(saved);
+        Some(ShellTarget {
+            dir,
+            use_config_name: false,
+        })
+    } else {
+        let _ = fs::remove_file(file);
+        None
+    }
+}
+
+/// Resolve the shell target for a command. An explicit `--path` wins; otherwise
+/// a path remembered by an earlier `run --path`/`restart --path` is reused
+/// before falling back to ~/.config or the packaged config.
+pub fn resolve_shell_target(explicit: Option<&Path>) -> Result<ShellTarget> {
+    if let Some(dir) = explicit {
+        let (dir, use_config_name) = resolve_shell_dir(Some(dir))?;
+        let dir = fs::canonicalize(&dir).unwrap_or(dir);
+        return Ok(ShellTarget {
+            dir,
+            use_config_name,
+        });
+    }
+    if let Some(saved) = saved_shell_target() {
+        return Ok(saved);
+    }
+    let (dir, use_config_name) = resolve_shell_dir(None)?;
+    Ok(ShellTarget {
+        dir,
+        use_config_name,
+    })
+}
+
+fn fallback_shell_target() -> ShellTarget {
+    if let Ok(user) = user_shell_dir()
+        && user.join("shell.qml").is_file()
+    {
+        return ShellTarget {
+            dir: user,
+            use_config_name: true,
+        };
+    }
+    ShellTarget {
+        dir: packaged_shell_dir(),
+        use_config_name: false,
+    }
+}
+
+/// The selected target for ordinary commands (never fails).
+pub fn active_shell_target_or_fallback() -> ShellTarget {
+    resolve_shell_target(None).unwrap_or_else(|_| fallback_shell_target())
+}
 
 /// Shell lifecycle, Quickshell passthrough, IPC and logs.
 #[derive(Subcommand)]
@@ -136,10 +251,10 @@ pub fn dispatch(action: ShellAction) -> Result<ExitCode> {
     }
 }
 
-/// Build the argv passed to `qs` for `hexin qs ...` (DankMaterialShell-style wrapper).
-/// Keeps explicit `-c`/`--config`/`-p`/`--path` and standalone flags (`--help`, `--version`, `list`) untouched;
-/// otherwise selects `-c hexin` (when installed in ~/.config) or `-p <packaged_dir>`.
-pub fn build_qs_args(args: &[String], user_exists: bool, pkg_dir: &Path) -> Vec<String> {
+/// Build the argv passed to `qs` for `hexin shell qs ...`.
+/// Keeps explicit `-c`/`--config`/`-p`/`--path` and standalone flags (`--help`,
+/// `--version`, `list`) untouched; otherwise selects the resolved target.
+pub fn build_qs_args(args: &[String], target: &ShellTarget) -> Vec<String> {
     let has_target = args
         .iter()
         .any(|a| matches!(a.as_str(), "-c" | "--config" | "-p" | "--path"));
@@ -147,14 +262,9 @@ pub fn build_qs_args(args: &[String], user_exists: bool, pkg_dir: &Path) -> Vec<
         return args.to_vec();
     }
 
-    let target: Vec<String> = if user_exists {
-        vec!["-c".to_string(), SHELL_CONFIG.to_string()]
-    } else {
-        vec!["-p".to_string(), pkg_dir.to_string_lossy().into_owned()]
-    };
-
+    let target_args = target.selector_args();
     if args.is_empty() {
-        return target;
+        return target_args;
     }
 
     let first = args[0].as_str();
@@ -165,28 +275,22 @@ pub fn build_qs_args(args: &[String], user_exists: bool, pkg_dir: &Path) -> Vec<
         return args.to_vec();
     }
 
-    let mut out = Vec::with_capacity(args.len() + target.len());
+    let mut out = Vec::with_capacity(args.len() + target_args.len());
     if matches!(first, "ipc" | "kill" | "log" | "msg") {
         out.push(args[0].clone());
-        out.extend(target);
+        out.extend(target_args);
         out.extend_from_slice(&args[1..]);
     } else {
-        out.extend(target);
+        out.extend(target_args);
         out.extend_from_slice(args);
     }
     out
 }
 
-/// Normalize `hexin ipc ...` args into `qs ipc -c hexin ...` (or `-p <pkg>`).
-pub fn build_ipc_args(args: &[String], user_exists: bool, pkg_dir: &Path) -> Vec<String> {
+/// Normalize `hexin shell ipc ...` args into `qs ipc <target> ...`.
+pub fn build_ipc_args(args: &[String], target: &ShellTarget) -> Vec<String> {
     let mut out = vec!["ipc".to_string()];
-    if user_exists {
-        out.push("-c".to_string());
-        out.push(SHELL_CONFIG.to_string());
-    } else {
-        out.push("-p".to_string());
-        out.push(pkg_dir.to_string_lossy().into_owned());
-    }
+    out.extend(target.selector_args());
 
     if args.is_empty() {
         out.push("show".to_string());
@@ -210,14 +314,11 @@ fn ensure_qs() -> Result<()> {
     Ok(())
 }
 
-/// Forward an arbitrary `hexin qs ...` command directly to Quickshell.
+/// Forward an arbitrary `hexin shell qs ...` command directly to Quickshell.
 pub fn cmd_qs(args: &[String]) -> Result<ExitCode> {
     ensure_qs()?;
-    let user_exists = user_shell_dir()
-        .map(|d| d.join("shell.qml").is_file())
-        .unwrap_or(false);
-    let pkg_dir = packaged_shell_dir();
-    let final_args = build_qs_args(args, user_exists, &pkg_dir);
+    let target = active_shell_target_or_fallback();
+    let final_args = build_qs_args(args, &target);
 
     let status = Command::new("qs")
         .args(&final_args)
@@ -229,40 +330,50 @@ pub fn cmd_qs(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
 }
 
-/// Run an IPC call against the Hexin shell and return stdout/exit cleanly.
-pub fn ipc_call(target: &str, method: &str, extra: &[&str]) -> Result<()> {
+fn call_ipc(
+    target: &ShellTarget,
+    ipc_target: &str,
+    method: &str,
+    extra: &[&str],
+    quiet: bool,
+) -> Result<()> {
     ensure_qs()?;
-    let user_exists = user_shell_dir()
-        .map(|d| d.join("shell.qml").is_file())
-        .unwrap_or(false);
-    let pkg_dir = packaged_shell_dir();
-
     let mut args = vec!["ipc".to_string()];
-    if user_exists {
-        args.push("-c".to_string());
-        args.push(SHELL_CONFIG.to_string());
-    } else {
-        args.push("-p".to_string());
-        args.push(pkg_dir.to_string_lossy().into_owned());
-    }
+    args.extend(target.selector_args());
     args.push("call".to_string());
-    args.push(target.to_string());
+    args.push(ipc_target.to_string());
     args.push(method.to_string());
     for a in extra {
         args.push((*a).to_string());
     }
 
-    let status = Command::new("qs")
-        .args(&args)
+    let mut command = Command::new("qs");
+    command.args(&args);
+    if quiet {
+        command.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    let status = command
         .status()
         .map_err(|error| format!("could not run `qs ipc`: {error}"))?;
     if !status.success() {
         return Err(format!(
-            "IPC call `{target} {method}` failed ({status}); is the Hexin shell running?"
+            "IPC call `{ipc_target} {method}` failed ({status}); is the Hexin shell running?"
         )
         .into());
     }
     Ok(())
+}
+
+/// Run an IPC call against the selected Hexin shell and return stdout/exit cleanly.
+pub fn ipc_call(target: &str, method: &str, extra: &[&str]) -> Result<()> {
+    let shell_target = resolve_shell_target(None)?;
+    call_ipc(&shell_target, target, method, extra, false)
+}
+
+/// Ask the running shell to reset settings through Config.resetAll(), which
+/// blocks its pending writes and reloads itself with defaults afterwards.
+pub fn reset_settings_over_ipc(target: &ShellTarget) -> bool {
+    call_ipc(target, "shell", "resetSettings", &[], true).is_ok()
 }
 
 pub fn cmd_ipc(args: &[String]) -> Result<ExitCode> {
@@ -274,7 +385,9 @@ pub fn cmd_ipc(args: &[String]) -> Result<ExitCode> {
         }
         println!(
             "\n{}",
-            dim("Usage: hexin ipc <target> <method> [args...]   (or `hexin ipc call ...`)")
+            dim(
+                "Usage: hexin shell ipc <target> <method> [args...]   (or `hexin shell ipc call ...`)"
+            )
         );
         if shell_running() {
             println!();
@@ -284,11 +397,8 @@ pub fn cmd_ipc(args: &[String]) -> Result<ExitCode> {
     }
 
     ensure_qs()?;
-    let user_exists = user_shell_dir()
-        .map(|d| d.join("shell.qml").is_file())
-        .unwrap_or(false);
-    let pkg_dir = packaged_shell_dir();
-    let final_args = build_ipc_args(args, user_exists, &pkg_dir);
+    let shell_target = active_shell_target_or_fallback();
+    let final_args = build_ipc_args(args, &shell_target);
 
     let status = Command::new("qs")
         .args(&final_args)
@@ -303,27 +413,31 @@ pub fn cmd_ipc(args: &[String]) -> Result<ExitCode> {
 /// Start the Hexin shell (foreground by default, like `dms run`, or detached with `--daemon`).
 pub fn cmd_run(path: Option<&Path>, daemon: bool, replace: bool) -> Result<()> {
     ensure_qs()?;
-    let (shell_dir, use_config_name) = resolve_shell_dir(path)?;
+    let previous = resolve_shell_target(None).ok();
+    let target = resolve_shell_target(path)?;
+    if path.is_some() {
+        remember_shell_target(&target)?;
+    }
+    let qs_args = target.selector_args();
 
     if replace {
-        kill_shell_quiet();
-    } else if path.is_none() && shell_running() {
+        if let Some(previous) = &previous
+            && previous != &target
+        {
+            kill_target_quiet(previous);
+        }
+        kill_target_quiet(&target);
+    } else if path.is_none() && target_running(&target) {
         println!("Hexin shell is already running (pass --replace to restart).");
         return Ok(());
     }
-
-    let qs_args: Vec<String> = if use_config_name {
-        vec!["-c".to_string(), SHELL_CONFIG.to_string()]
-    } else {
-        vec!["-p".to_string(), shell_dir.to_string_lossy().into_owned()]
-    };
 
     if daemon {
         spawn_detached(&qs_args)?;
         println!(
             "{} Hexin shell started in background ({})",
             green("OK"),
-            shell_dir.display()
+            target.dir.display()
         );
         return Ok(());
     }
@@ -335,7 +449,7 @@ pub fn cmd_run(path: Option<&Path>, daemon: bool, replace: bool) -> Result<()> {
     println!(
         "{} Launching Hexin shell from {}…",
         green("=>"),
-        shell_dir.display()
+        target.dir.display()
     );
     let status = Command::new("qs")
         .args(&qs_args)
@@ -352,26 +466,33 @@ pub fn cmd_run(path: Option<&Path>, daemon: bool, replace: bool) -> Result<()> {
 
 pub fn cmd_restart(path: Option<&Path>) -> Result<()> {
     ensure_qs()?;
-    let (shell_dir, use_config_name) = resolve_shell_dir(path)?;
-    kill_shell_quiet();
-    let qs_args: Vec<String> = if use_config_name {
-        vec!["-c".to_string(), SHELL_CONFIG.to_string()]
-    } else {
-        vec!["-p".to_string(), shell_dir.to_string_lossy().into_owned()]
-    };
-    spawn_detached(&qs_args)?;
+    let previous = resolve_shell_target(None).ok();
+    let target = resolve_shell_target(path)?;
+    if path.is_some() {
+        remember_shell_target(&target)?;
+    }
+    if let Some(previous) = &previous
+        && previous != &target
+    {
+        kill_target_quiet(previous);
+    }
+    kill_target_quiet(&target);
+    spawn_detached(&target.selector_args())?;
     println!(
         "{} Restarted Hexin shell ({})",
         green("OK"),
-        shell_dir.display()
+        target.dir.display()
     );
     Ok(())
 }
 
 pub fn cmd_kill() -> Result<()> {
     ensure_qs()?;
+    let target = active_shell_target_or_fallback();
+    let mut args = vec!["kill".to_string()];
+    args.extend(target.selector_args());
     let status = Command::new("qs")
-        .args(["kill", "-c", SHELL_CONFIG])
+        .args(&args)
         .status()
         .map_err(|error| format!("could not run `qs kill`: {error}"))?;
     if status.success() {
@@ -396,8 +517,12 @@ pub fn cmd_reload(no_start: bool) -> Result<()> {
 }
 
 pub fn shell_reload() -> bool {
+    let target = active_shell_target_or_fallback();
+    let mut args = vec!["ipc".to_string()];
+    args.extend(target.selector_args());
+    args.extend(["call", "shell", "reload"].iter().map(|s| (*s).to_string()));
     Command::new("qs")
-        .args(["ipc", "-c", SHELL_CONFIG, "call", "shell", "reload"])
+        .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
@@ -405,23 +530,28 @@ pub fn shell_reload() -> bool {
         .unwrap_or(false)
 }
 
-pub fn kill_shell_quiet() {
+pub fn kill_target_quiet(target: &ShellTarget) {
+    let mut args = vec!["kill".to_string()];
+    args.extend(target.selector_args());
     let _ = Command::new("qs")
-        .args(["kill", "-c", SHELL_CONFIG])
+        .args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
 }
 
+pub fn kill_shell_quiet() {
+    kill_target_quiet(&active_shell_target_or_fallback());
+}
+
+pub fn start_target(target: &ShellTarget) -> Result<()> {
+    spawn_detached(&target.selector_args())
+}
+
 pub fn start_shell() -> Result<()> {
-    kill_shell_quiet();
-    let (shell_dir, use_config_name) = resolve_shell_dir(None)?;
-    let qs_args: Vec<String> = if use_config_name {
-        vec!["-c".to_string(), SHELL_CONFIG.to_string()]
-    } else {
-        vec!["-p".to_string(), shell_dir.to_string_lossy().into_owned()]
-    };
-    spawn_detached(&qs_args)
+    let target = resolve_shell_target(None)?;
+    kill_target_quiet(&target);
+    start_target(&target)
 }
 
 fn spawn_detached(qs_args: &[String]) -> Result<()> {
@@ -452,14 +582,78 @@ fn spawn_detached(qs_args: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub fn shell_running() -> bool {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RunningInstance {
+    pid: Option<String>,
+    config_path: PathBuf,
+}
+
+fn parse_qs_list(text: &str) -> Vec<RunningInstance> {
+    let mut instances = Vec::new();
+    let mut current: Option<(Option<String>, Option<PathBuf>)> = None;
+    let flush = |current: &mut Option<(Option<String>, Option<PathBuf>)>,
+                 instances: &mut Vec<RunningInstance>| {
+        if let Some((pid, Some(config_path))) = current.take() {
+            instances.push(RunningInstance { pid, config_path });
+        }
+    };
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with("Instance ") {
+            flush(&mut current, &mut instances);
+            current = Some((None, None));
+        } else if let Some(rest) = line.strip_prefix("Process ID:")
+            && let Some((pid, _)) = current.as_mut()
+        {
+            let value = rest.trim();
+            if !value.is_empty() {
+                *pid = Some(value.to_string());
+            }
+        } else if let Some(rest) = line.strip_prefix("Config path:")
+            && let Some((_, path)) = current.as_mut()
+        {
+            let value = rest.trim();
+            if !value.is_empty() {
+                *path = Some(PathBuf::from(value));
+            }
+        }
+    }
+    flush(&mut current, &mut instances);
+    instances
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    let normalize = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    normalize(a) == normalize(b)
+}
+
+fn instance_matches(instance: &RunningInstance, target: &ShellTarget) -> bool {
+    same_path(&instance.config_path, &target.config_path())
+        || same_path(&instance.config_path, &target.dir)
+}
+
+fn matching_instances(target: &ShellTarget) -> Vec<RunningInstance> {
     Command::new("qs")
         .args(["list", "--all"])
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).contains(SHELL_CONFIG))
-        .unwrap_or(false)
+        .map(|o| {
+            parse_qs_list(&String::from_utf8_lossy(&o.stdout))
+                .into_iter()
+                .filter(|instance| instance_matches(instance, target))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn target_running(target: &ShellTarget) -> bool {
+    !matching_instances(target).is_empty()
+}
+
+pub fn shell_running() -> bool {
+    target_running(&active_shell_target_or_fallback())
 }
 
 fn qs_version() -> String {
@@ -473,27 +667,24 @@ fn qs_version() -> String {
         .unwrap_or_else(|| "unavailable".to_string())
 }
 
-fn shell_pids() -> Vec<String> {
-    Command::new("pgrep")
-        .args(["-af", "qs .*-c hexin|qs .*/hexin"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .lines()
-                .filter_map(|l| l.split_whitespace().next().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+fn shell_pids(target: &ShellTarget) -> Vec<String> {
+    matching_instances(target)
+        .into_iter()
+        .filter_map(|instance| instance.pid)
+        .collect()
 }
 
 pub fn cmd_status(json: bool) -> Result<()> {
-    let running = shell_running();
-    let pids = if running { shell_pids() } else { Vec::new() };
+    let target = active_shell_target_or_fallback();
+    let running = target_running(&target);
+    let pids = if running {
+        shell_pids(&target)
+    } else {
+        Vec::new()
+    };
     let qs_ver = qs_version();
-    let shell_dir = resolve_shell_dir(None)
-        .map(|(p, _)| p.to_string_lossy().into_owned())
+    let shell_dir = resolve_shell_target(None)
+        .map(|target| target.dir.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "missing".to_string());
     let hypr_active = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")
         .map(|v| !v.is_empty())
@@ -613,10 +804,104 @@ pub fn cmd_logs(lines: usize, follow: bool, clear: bool) -> Result<()> {
     }
 
     let file = fs::File::open(&log_path)?;
-    let all: Vec<String> = BufReader::new(file).lines().map_while(|l| l.ok()).collect();
-    let start = all.len().saturating_sub(lines);
-    for line in &all[start..] {
+    for line in tail_lines(BufReader::new(file), lines) {
         println!("{line}");
     }
     Ok(())
+}
+
+fn tail_lines<R: BufRead>(reader: R, lines: usize) -> Vec<String> {
+    if lines == 0 {
+        return Vec::new();
+    }
+    let mut kept: VecDeque<String> = VecDeque::new();
+    for line in reader.lines().map_while(|line| line.ok()) {
+        if kept.len() == lines {
+            kept.pop_front();
+        }
+        kept.push_back(line);
+    }
+    kept.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn target_selector_args_match_launch_mode() {
+        let user = ShellTarget {
+            dir: PathBuf::from("/home/tester/.config/quickshell/hexin"),
+            use_config_name: true,
+        };
+        assert_eq!(user.selector_args(), vec!["-c", "hexin"]);
+
+        let checkout = ShellTarget {
+            dir: PathBuf::from("/tmp/checkout"),
+            use_config_name: false,
+        };
+        assert_eq!(checkout.selector_args(), vec!["-p", "/tmp/checkout"]);
+    }
+
+    #[test]
+    fn qs_list_parser_identifies_selected_checkout() {
+        let text = "Instance n01krofqt:\n\
+  Process ID: 1319\n\
+  Shell ID: 73bc44d33767d777a3b8b30d491ed783\n\
+  Config path: /home/tester/.config/quickshell/hexin/shell.qml\n\
+  Display connection: wayland/wayland-1\n\
+Instance n02checkout:\n\
+  Process ID: 2420\n\
+  Shell ID: 11112222333344445555666677778888\n\
+  Config path: /tmp/checkout/shell.qml\n\
+  Display connection: wayland/wayland-1\n";
+        let instances = parse_qs_list(text);
+        assert_eq!(instances.len(), 2);
+        assert_eq!(instances[0].pid.as_deref(), Some("1319"));
+        assert_eq!(instances[1].pid.as_deref(), Some("2420"));
+
+        let checkout = ShellTarget {
+            dir: PathBuf::from("/tmp/checkout"),
+            use_config_name: false,
+        };
+        let user = ShellTarget {
+            dir: PathBuf::from("/home/tester/.config/quickshell/hexin"),
+            use_config_name: true,
+        };
+        assert!(instance_matches(&instances[1], &checkout));
+        assert!(!instance_matches(&instances[0], &checkout));
+        assert!(instance_matches(&instances[0], &user));
+    }
+
+    #[test]
+    fn tail_lines_keeps_only_requested_number_of_lines() {
+        let input = "one\ntwo\nthree\nfour\nfive\n";
+        assert_eq!(
+            tail_lines(Cursor::new(input), 2),
+            vec!["four".to_string(), "five".to_string()]
+        );
+        assert_eq!(tail_lines(Cursor::new(input), 99).len(), 5);
+        assert!(tail_lines(Cursor::new(input), 0).is_empty());
+    }
+
+    #[test]
+    fn saved_shell_selection_round_trips() {
+        let root = std::env::temp_dir().join(format!(
+            "hexin-shell-selection-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let checkout = root.join("checkout");
+        fs::create_dir_all(&checkout).unwrap();
+        fs::write(checkout.join("shell.qml"), "// test").unwrap();
+        let selection = root.join("state/shell-path");
+        write_shell_selection(&selection, &checkout).unwrap();
+        let saved = read_shell_selection(&selection).unwrap();
+        assert_eq!(saved, fs::canonicalize(&checkout).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
 }
