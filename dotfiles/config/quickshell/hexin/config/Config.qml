@@ -114,7 +114,7 @@ Singleton {
                 property string accent: ""          // "" = use the preset's accent
                 property real opacity: 0.92
                 property int radius: 14
-                property string font: "Maple Mono NF"
+                property string font: "Departure Mono"
                 property string iconFont: "FantasqueSansM Nerd Font"
                 property int fontSize: 13
                 property bool animations: true

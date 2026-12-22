@@ -159,7 +159,7 @@ Singleton {
     readonly property int radiusSmall: Math.max(4, Math.round(Config.appearance.radius * 0.6))
 
     // Fonts: the installers ship JetBrainsMono Nerd Font and
-    // FantasqueSansM Nerd Font from the official repos; Maple Mono NF is
+    // FantasqueSansM Nerd Font from the official repos; Departure Mono is
     // AUR-only. Resolve the configured family to an installed one so text and
     // icons still render correctly on a fresh install without substituting a
     // random system font.
@@ -173,7 +173,7 @@ Singleton {
         }
         return family;
     }
-    readonly property string font: resolveFont(Config.appearance.font, ["Maple Mono NF", "JetBrainsMono Nerd Font", "monospace"])
+    readonly property string font: resolveFont(Config.appearance.font, ["Departure Mono", "Maple Mono NF", "JetBrainsMono Nerd Font", "monospace"])
     readonly property string iconFont: resolveFont(Config.appearance.iconFont, ["FantasqueSansM Nerd Font", "JetBrainsMono Nerd Font", "monospace"])
     readonly property int fontSize: Config.appearance.fontSize
     readonly property int fontSmall: Math.max(9, fontSize - 2)

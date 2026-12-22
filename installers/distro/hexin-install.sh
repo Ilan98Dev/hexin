@@ -776,8 +776,8 @@ if [ "$AUR" = 1 ]; then
   step "Checking AUR extras"
 
   # The names these packages take differ between AUR and prebuilt packages.
-  aur_names=(zen-browser-bin bibata-cursor-theme-bin adw-gtk3 maplemono-nf)
-  aur_pats=('^zen-browser(-bin)?$' '^bibata-cursor-theme(-bin)?$' '^adw-gtk3(-theme)?$' '^maplemono-nf(-unhinted)?$')
+  aur_names=(zen-browser-bin bibata-cursor-theme-bin adw-gtk3 otf-departure-mono)
+  aur_pats=('^zen-browser(-bin)?$' '^bibata-cursor-theme(-bin)?$' '^adw-gtk3(-theme)?$' '^otf-departure-mono(-nerd)?$')
   installed="$(arch-chroot "$ROOT" pacman -Qq 2>/dev/null || true)"
   missing=()
   for i in "${!aur_names[@]}"; do
