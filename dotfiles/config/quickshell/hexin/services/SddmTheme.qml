@@ -20,7 +20,7 @@ Singleton {
     readonly property string themeConf: themeDir + "/theme.conf"
 
     // Filled by `probe`. The packaged helper wins; the ~/.local/bin copy is
-    // what `hexin materialize` installs for a source checkout.
+    // what `hexin system materialize` installs for a source checkout.
     property string helperPath: ""
     property bool running: false
     property string statusText: ""
@@ -90,7 +90,7 @@ Singleton {
         if (root.running)
             return;
         if (!root.helperPath.length) {
-            root.statusText = "The hexin-sddm-theme helper is not installed. Update the hexin package or run `hexin materialize`.";
+            root.statusText = "The hexin-sddm-theme helper is not installed. Update the hexin package or run `hexin system materialize`.";
             root.statusError = true;
             return;
         }

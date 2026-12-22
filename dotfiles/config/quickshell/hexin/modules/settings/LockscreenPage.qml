@@ -405,7 +405,7 @@ SettingsPage {
                         if (!SddmTheme.themeCurrent)
                             return "The installed theme is out of date. Copy the current sddm/hexin files into " + SddmTheme.themeDir + ".";
                         if (!SddmTheme.helperPath.length)
-                            return "The hexin-sddm-theme helper is missing. Update the hexin package or run `hexin materialize`.";
+                            return "The hexin-sddm-theme helper is missing. Update the hexin package or run `hexin system materialize`.";
                         return "Applying asks for your password once and takes effect on the next SDDM login.";
                     }
                 }

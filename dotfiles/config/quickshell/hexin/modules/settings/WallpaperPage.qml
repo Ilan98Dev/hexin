@@ -78,7 +78,7 @@ SettingsPage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.subtext
-            text: "Press SUPER + W (or run `qs ipc -c hexin call panels toggle wallpaper`) to pick a wallpaper from that folder. Picking one sets the style to Image below and applies it instantly."
+            text: "Press SUPER + W (or run `hexin panel toggle wallpaper`) to pick a wallpaper from that folder. Picking one sets the style to Image below and applies it instantly."
         }
     }
 

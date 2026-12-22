@@ -150,7 +150,7 @@ SettingsPage {
 
     SettingRow {
         title: "Update notifications"
-        description: "Show a notification and a bar badge when packages are waiting. The check uses `hexin update --check` (repo, AUR and Flatpak)."
+        description: "Show a notification and a bar badge when packages are waiting. The check uses `hexin system update --check` (repo, AUR and Flatpak)."
 
         Toggle {
             checked: Config.system.updateNotifications
@@ -356,7 +356,7 @@ SettingsPage {
 
     SettingRow {
         title: System.backups.length > 0 ? System.backups.length + " config backup(s)" : "No config backups yet"
-        description: System.backups.length > 0 ? "Newest: " + System.backups[0].name + ". Backups cover ~/.config and the helper scripts." : "`hexin backup` snapshots ~/.config before you experiment."
+        description: System.backups.length > 0 ? "Newest: " + System.backups[0].name + ". Backups cover ~/.config and the helper scripts." : "`hexin system backup` snapshots ~/.config before you experiment."
 
         ActionButton {
             label: "Back up now"
@@ -367,7 +367,7 @@ SettingsPage {
 
     SettingRow {
         title: "Restore a backup"
-        description: "Opens `hexin restore` in the terminal. It takes a safety backup of the current config before overwriting anything."
+        description: "Opens `hexin system restore` in the terminal. It takes a safety backup of the current config before overwriting anything."
 
         ActionButton {
             label: "Restore"

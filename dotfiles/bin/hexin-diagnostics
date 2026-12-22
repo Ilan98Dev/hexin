@@ -41,16 +41,16 @@ if ((have_hexin)); then
   field "Version" "$(hexin --version 2>/dev/null | head -1)"
   field "Package" "$(pacman -Q hexin 2>/dev/null || echo 'not installed as a package')"
   field "Config" "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/hexin"
-  field "Backups" "$(hexin restore --list 2>/dev/null | sed -n '1p')"
-  printf '\n-- hexin doctor --\n'
-  hexin doctor 2>&1 || true
+  field "Backups" "$(hexin system restore --list 2>/dev/null | sed -n '1p')"
+  printf '\n-- hexin system doctor --\n'
+  hexin system doctor 2>&1 || true
 else
   field "Version" "hexin CLI not found in PATH"
 fi
 
 section "Updates"
 if ((have_hexin)); then
-  hexin update --check 2>&1 || true
+  hexin system update --check 2>&1 || true
 else
   field "Repo" "$(checkupdates 2>/dev/null | wc -l) pending"
 fi

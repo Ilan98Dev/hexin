@@ -23,7 +23,7 @@ the desktop lives here.
 | --- | --- |
 | `dotfiles/config/` | Shell configs copied to `~/.config` (`quickshell/hexin`, `hypr`, `hexin`, `matugen`) |
 | `dotfiles/bin/` | Helper scripts copied to `~/.local/bin` (`hexin-theme-sync`, `hexin-snapshot`, `hexin-plymouth`, …) |
-| `hexin-bin/cli/` | Rust CLI: `hexin materialize`, `update`, `doctor`, `backup`, `restore` |
+| `hexin-bin/cli/` | Rust CLI: grouped `shell`, `panel`, `desktop`, `agent`, `config`, `system` commands (plus `update`/`materialize`/`doctor`/`backup`/`restore` aliases) |
 | `hexin-bin/hexin-build/` | `PKGBUILD` used to build the `hexin` pacman package |
 | `installers/distro/` | Go/Bubble Tea full-disk installer with an embedded Bash backend |
 | `installers/shell/` | `hexin-shell-installer` plus `install.sh`, the one-command web bootstrap |
@@ -131,7 +131,7 @@ sudo pacman -U hexin-bin/hexin-build/hexin-*.pkg.tar.zst
 The package installs:
 
 - `/usr/bin/hexin`
-- `/usr/share/hexin/configs` and `/usr/share/hexin/bin` (used by `hexin materialize`)
+- `/usr/share/hexin/configs` and `/usr/share/hexin/bin` (used by `hexin system materialize`)
 - `/usr/share/sddm/themes/hexin`
 - `/usr/share/plymouth/themes/hexin`
 
@@ -165,10 +165,14 @@ Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/$arch
 Live shell (inside Hyprland):
 
 ```bash
-qs -c hexin
-qs ipc -c hexin call shell reload
+hexin shell run            # or: hexin shell run --daemon
+hexin shell status
+hexin shell reload         # same as SUPER+Shift+B
 qmllint path/to/Changed.qml
 ```
+
+Raw Quickshell commands still work (`qs -c hexin`,
+`qs ipc -c hexin call shell reload`, or via `hexin shell ipc ...`).
 
 More detail:
 

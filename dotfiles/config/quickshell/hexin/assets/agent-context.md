@@ -66,15 +66,61 @@ braces and quotes reach `hyprctl` intact.
 
 ### The shell is Quickshell
 - Config `~/.config/quickshell/hexin`, run as `qs -c hexin`.
-- Reload: `qs ipc -c hexin call shell reload` (same as `SUPER+SHIFT+B`).
-- IPC: `qs ipc -c hexin call panels toggle control|notifications|calendar|
-  launcher|clipboard|wallpaper`, plus `audio up|down|mute|micMute`,
-  `brightness up|down`, `media playPause|next|previous`.
-- Settings (`SUPER+comma`) pages: Appearance, Apps, Bar, Control, General,
-  Hyprland, Notifications, Wallpaper. Appearance picks the Hexin palette or
-  Auto (Matugen), which derives colours from the current wallpaper.
+- Reload: `hexin shell reload` (same as `SUPER+SHIFT+B`).
+- Settings (`SUPER+comma`) pages: General, HexinAgent, Connectivity, Sound,
+  Displays, Input, Appearance, Wallpaper, Lockscreen, Bar, Desktop,
+  Notifications, Control Panel, Commands, Power, Date & Time, Session, System,
+  Hyprland, Keybinds. Appearance picks the Hexin palette or Auto (Matugen),
+  which derives colours from the current wallpaper.
 - `~/.config/hexin/settings.json` belongs to the shell: change it through
-  Settings, not by hand.
+  Settings or the `hexin config` commands below, not by hand.
+
+### Use the `hexin` CLI for shell actions
+The `hexin` CLI is the supported way to inspect and control the shell. Prefer
+it over raw `qs ipc` (use `hexin shell ipc ...` or `hexin shell qs ...` only
+when a command is not covered below). Run `hexin --help` or `hexin <group>
+--help` when unsure.
+
+- Shell lifecycle and diagnostics:
+  `hexin shell status [--json]`, `hexin shell reload`, `hexin shell restart`,
+  `hexin shell run --daemon`, `hexin shell kill`, `hexin shell logs -n 50 [-f]`.
+- Panels and session:
+  `hexin panel toggle <panel>` / `hexin panel open <panel>` where `<panel>` is
+  `control`, `notifications`, `calendar`, `launcher`, `spotlight`, `clipboard`,
+  `wallpaper`, `keybinds`, `gamebar`, `music`, `settings` or `agent`;
+  `hexin panel close`, `hexin panel lock`.
+- Desktop controls:
+  `hexin desktop notify "Title" "Body"`,
+  `hexin desktop audio up|down|mute|mic-mute`,
+  `hexin desktop brightness up|down`,
+  `hexin desktop media play-pause|next|previous`,
+  `hexin desktop notifications dnd|clear`,
+  `hexin desktop gamemode|gamebar|caffeine|nightlight|screenshot`,
+  `hexin desktop record region|fullscreen|stop|toggle`,
+  `hexin desktop welcome open|close|dismiss|reset`.
+- Settings, theme and wallpaper:
+  `hexin config settings path|show|get <dot.key>|set <dot.key> <value>|export|import|reset`,
+  `hexin config theme list|current|set <preset>|sync`,
+  `hexin config wallpaper list|current|set <path>|default|none|random|dim <0..0.8>`.
+  `config settings set` auto-parses booleans, numbers and JSON; the shell
+  watches `settings.json`, so edits apply live.
+- HexinAgent:
+  `hexin agent toggle|open|hide|settings|chat|new-chat`,
+  `hexin agent ask "question"`, `hexin agent stop`,
+  `hexin agent approve <call-id> true|false`.
+- System maintenance:
+  `hexin system update [--check|--dry-run|--yes]`,
+  `hexin system materialize [--dry-run|--force|--no-reload]`,
+  `hexin system doctor [--json|--strict]`,
+  `hexin system backup`, `hexin system restore --list`,
+  `hexin system diagnostics`, `hexin system snapshot list`.
+
+`hexin system materialize` overwrites `~/.config/hypr` only after an explicit
+`[y/N]` confirmation (`N` default) and never overwrites user
+`settings.json`/`settings.lua` unless `--force-settings` is passed. Do not run
+it unless the user asks to reset/reinstall configs. The old top-level
+`hexin update|materialize|doctor|backup|restore` aliases still work for
+installers and older scripts.
 
 ### Coding projects live under ~/Projects/HexinAgent
 - When the user asks you to make or work on a coding project, create it with
@@ -140,7 +186,9 @@ braces and quotes reach `hyprctl` intact.
 - If an edit is refused (stale `old_string`, duplicate match, or "would return
   the file to an earlier state"), stop and re-read the file. Decide the final
   content, then make one edit — never undo and redo the same line.
-- Desktop actions go through `run_command` with `qs ipc -c hexin call ...`.
+- Desktop actions go through `run_command` with the `hexin` CLI, e.g.
+  `hexin panel toggle control`, `hexin desktop notifications dnd`,
+  `hexin desktop audio up`, `hexin config theme set "Tokyo Night"`.
 - Hyprland actions must use the Lua dispatchers above, e.g.
   `hyprctl dispatch 'hl.dsp.focus({workspace = 3})'`. Legacy words are
   rewritten when they are unambiguous and refused otherwise, so use Lua
