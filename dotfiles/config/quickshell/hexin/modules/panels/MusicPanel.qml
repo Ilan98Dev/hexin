@@ -200,6 +200,7 @@ LiquidGlassCard {
                 anchors.fill: parent
                 source: bgSource
                 visible: bgArt.status === Image.Ready
+                autoPaddingEnabled: false
                 blurEnabled: true
                 blur: 0.4
                 blurMax: 24
