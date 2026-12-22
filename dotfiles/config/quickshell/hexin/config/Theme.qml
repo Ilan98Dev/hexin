@@ -164,11 +164,17 @@ Singleton {
     // icons still render correctly on a fresh install without substituting a
     // random system font.
     readonly property var fontFamilies: Qt.fontFamilies()
+    // Qt resolves these generic families itself; they are valid even though
+    // they never appear in Qt.fontFamilies().
+    readonly property var genericFontFamilies: ["sans-serif", "serif", "monospace", "cursive", "fantasy"]
+    function fontAvailable(family) {
+        return genericFontFamilies.indexOf(family) !== -1 || fontFamilies.indexOf(family) !== -1;
+    }
     function resolveFont(family, fallbacks) {
-        if (fontFamilies.indexOf(family) !== -1)
+        if (fontAvailable(family))
             return family;
         for (let i = 0; i < fallbacks.length; i++) {
-            if (fontFamilies.indexOf(fallbacks[i]) !== -1)
+            if (fontAvailable(fallbacks[i]))
                 return fallbacks[i];
         }
         return family;

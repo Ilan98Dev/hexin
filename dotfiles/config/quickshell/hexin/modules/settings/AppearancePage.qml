@@ -172,11 +172,11 @@ SettingsPage {
 
     SettingRow {
         title: "Font family"
-        description: "Any installed font. The field turns red if Qt can't find it."
+        description: "Any installed font or generic family (sans-serif, serif, monospace). The field turns red if Qt can't find it."
 
         Input {
             text: Config.appearance.font
-            valid: text === "sans-serif" || text === "monospace" || Qt.fontFamilies().indexOf(text) >= 0
+            valid: Theme.fontAvailable(text)
             onCommitted: value => {
                 if (value !== "")
                     Config.appearance.font = value;
