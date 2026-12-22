@@ -199,7 +199,7 @@ func pkgsFor(desktop string) []string {
 		"xdg-desktop-portal", "xdg-desktop-portal-hyprland", "xdg-desktop-portal-gtk",
 		"xdg-utils", "polkit", "gnome-keyring", "libnotify", "upower",
 		"wl-clipboard", "cliphist", "brightnessctl", "grim", "slurp",
-		"ttf-jetbrains-mono-nerd", "noto-fonts", "noto-fonts-emoji",
+		"ttf-jetbrains-mono-nerd", "ttf-fantasque-nerd", "noto-fonts", "noto-fonts-emoji",
 		"bluez", "bluez-utils", "pacman-contrib",
 		"hyprland", "quickshell", "hexin",
 		"hypridle", "hyprpolkitagent", "hyprsunset", "hyprpicker",

@@ -204,6 +204,20 @@ if [[ "$HEXIN_AUR" == "1" ]]; then
       rm -rf "$aur_tmp"
     fi
   fi
+  # Maple Mono NF (the default text font) is AUR-only; pull it in when the
+  # user opted into AUR packages. Without it Hexin falls back to the
+  # installer-provided JetBrainsMono Nerd Font.
+  if [[ "$SIM" == "1" ]]; then
+    run_sim "paru -S --needed --noconfirm maplemono-nf"
+  else
+    aur_helper="$(command -v paru 2>/dev/null || command -v yay 2>/dev/null || true)"
+    if [[ -n "$aur_helper" ]]; then
+      sudo -u "$HEXIN_USER" "$aur_helper" -S --needed --noconfirm maplemono-nf ||
+        echo "warning: maplemono-nf failed to install; Hexin falls back to JetBrainsMono Nerd Font"
+    else
+      echo "warning: no AUR helper found; skipping maplemono-nf"
+    fi
+  fi
   progress 36
 fi
 
@@ -215,7 +229,7 @@ pkgs=(
   xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   xdg-utils polkit gnome-keyring libnotify upower
   wl-clipboard cliphist brightnessctl grim slurp
-  ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji
+  ttf-jetbrains-mono-nerd ttf-fantasque-nerd noto-fonts noto-fonts-emoji
   bluez bluez-utils pacman-contrib
   hyprland quickshell hexin
   hypridle hyprpolkitagent hyprsunset hyprpicker

@@ -29,11 +29,6 @@ Rectangle {
             duration: Theme.animMicro
         }
     }
-    Behavior on border.color {
-        ColorAnimation {
-            duration: Theme.animMicro
-        }
-    }
 
     ColumnLayout {
         id: lay

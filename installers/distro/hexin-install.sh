@@ -423,7 +423,7 @@ SESSION=(
   xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
   xdg-utils polkit gnome-keyring libnotify upower
   wl-clipboard cliphist brightnessctl grim slurp
-  ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji
+  ttf-jetbrains-mono-nerd ttf-fantasque-nerd noto-fonts noto-fonts-emoji
   bluez bluez-utils pacman-contrib git
   hyprland quickshell hypridle hyprpolkitagent hyprsunset hyprpicker
   matugen python lua ydotool kitty qt6ct
@@ -776,8 +776,8 @@ if [ "$AUR" = 1 ]; then
   step "Checking AUR extras"
 
   # The names these packages take differ between AUR and prebuilt packages.
-  aur_names=(zen-browser-bin bibata-cursor-theme-bin adw-gtk3)
-  aur_pats=('^zen-browser(-bin)?$' '^bibata-cursor-theme(-bin)?$' '^adw-gtk3(-theme)?$')
+  aur_names=(zen-browser-bin bibata-cursor-theme-bin adw-gtk3 maplemono-nf)
+  aur_pats=('^zen-browser(-bin)?$' '^bibata-cursor-theme(-bin)?$' '^adw-gtk3(-theme)?$' '^maplemono-nf(-unhinted)?$')
   installed="$(arch-chroot "$ROOT" pacman -Qq 2>/dev/null || true)"
   missing=()
   for i in "${!aur_names[@]}"; do

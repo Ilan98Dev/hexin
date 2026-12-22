@@ -81,7 +81,8 @@ commands, install packages and diagnose crashes — always behind an approval ca
 - **Hyprland 0.55+** — this repo uses the Lua configuration format (`hyprland.lua`)
 - **Quickshell 0.3.2+**
 - A PipeWire session, NetworkManager, BlueZ and UPower for the bar indicators
-- A Nerd Font for the icon glyphs (the default is JetBrainsMono Nerd Font)
+- A Nerd Font for the text and icons (defaults: `Maple Mono NF` text,
+  `FantasqueSansM Nerd Font` icons; falls back to `JetBrainsMono Nerd Font`)
 
 `hexin-shell-installer` installs all of this for you. The full list:
 
@@ -90,11 +91,11 @@ commands, install packages and diagnose crashes — always behind an approval ca
 | `hyprland`, `quickshell`, `hypridle`, `hyprpolkitagent`, `hyprsunset`, `hyprpicker` | `zen-browser-bin` |
 | `xdg-desktop-portal`, `-hyprland`, `-gtk`, `xdg-utils`, `gnome-keyring`, `polkit` | `bibata-cursor-theme-bin` |
 | `wl-clipboard`, `cliphist`, `brightnessctl`, `grim`, `slurp` | `adw-gtk3` |
-| `pipewire`, `pipewire-pulse`, `wireplumber` (skipped if already present) | |
+| `pipewire`, `pipewire-pulse`, `wireplumber` (skipped if already present) | `maplemono-nf` |
 | `networkmanager`, `bluez`, `bluez-utils`, `upower`, `libnotify` | |
 | `kitty`, `nautilus`, `pavucontrol`, `spotify-launcher`, `neovim` | |
 | `matugen`, `python`, `lua`, `ydotool`, `gpu-screen-recorder`, `cava`, `pacman-contrib` | |
-| `ttf-jetbrains-mono-nerd`, `qt6ct`, `git`, `base-devel` | |
+| `ttf-jetbrains-mono-nerd`, `ttf-fantasque-nerd`, `qt6ct`, `git`, `base-devel` | |
 
 Optional extras: `btrfs-progs` enables the snapshot button in Settings → System
 (the installer's Btrfs layout already mounts `@snapshots`), and `polkit`/`pkexec`
@@ -279,7 +280,9 @@ The glass is deliberately lightweight for Intel HD 520 / 8 GB machines:
   while keeping the same solid bases and layout.
 - Text stays 13 px `Maple Mono NF` (icons: `FantasqueSansM Nerd Font`; the Mono
   variant ships tiny 9 px glyphs) so it remains crisp at 1366×768 over the
-  frosted surface.
+  frosted surface. The installers ship `ttf-fantasque-nerd` from the official
+  repos and `maplemono-nf` as an optional AUR extra; when a configured family is
+  missing `Theme` falls back to the always-installed `JetBrainsMono Nerd Font`.
 - Motion uses 180–250 ms micro-animations: `Theme.animMicro`,
   `Theme.animSnappy`, `Theme.easeOutBack` and `Theme.easeOutQuart`. Hover and
   colour glides use `animMicro`; knobs, pills and tiles use `animSnappy`.
@@ -456,8 +459,9 @@ hyprctl reload
 **Two bars / two notification daemons.** Stop any other bar or notification daemon
 (`waybar`, `swaync`, `dunst`, `mako`) before starting hexin.
 
-**No icons or odd glyphs.** Install a Nerd Font (`ttf-jetbrains-mono-nerd`) and pick
-it in Settings → Appearance.
+**No icons or odd glyphs.** Install a Nerd Font (`ttf-jetbrains-mono-nerd`,
+`ttf-fantasque-nerd`; `maplemono-nf` from the AUR for the default text face) and
+pick it in Settings → Appearance.
 
 **Bluetooth / battery missing from the bar.** Make sure `bluetooth.service` is running
 and `upower` is installed; the indicators hide themselves when the service is absent.

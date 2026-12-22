@@ -135,6 +135,10 @@ Singleton {
     readonly property color glassTint: glass
         ? Qt.alpha(glassBase, glassOpacity)
         : surfaceContainer
+    // The bar fill must honour Settings > Appearance > Panel opacity in every
+    // style (solid, islands, minimal). It keeps the charcoal glass base when
+    // glassmorphic is on and falls back to the tonal surface when it is off.
+    readonly property color barTint: Qt.alpha(glass ? glassBase : surfaceLow, Config.appearance.opacity)
     readonly property color glassSurface: glass
         ? Qt.alpha(mix(glassBase, surface, 0.32), glassOpacity)
         : surfaceHigh
@@ -154,8 +158,23 @@ Singleton {
     readonly property int radius: Config.appearance.radius
     readonly property int radiusSmall: Math.max(4, Math.round(Config.appearance.radius * 0.6))
 
-    readonly property string font: Config.appearance.font
-    readonly property string iconFont: Config.appearance.iconFont
+    // Fonts: the installers ship JetBrainsMono Nerd Font and
+    // FantasqueSansM Nerd Font from the official repos; Maple Mono NF is
+    // AUR-only. Resolve the configured family to an installed one so text and
+    // icons still render correctly on a fresh install without substituting a
+    // random system font.
+    readonly property var fontFamilies: Qt.fontFamilies()
+    function resolveFont(family, fallbacks) {
+        if (fontFamilies.indexOf(family) !== -1)
+            return family;
+        for (let i = 0; i < fallbacks.length; i++) {
+            if (fontFamilies.indexOf(fallbacks[i]) !== -1)
+                return fallbacks[i];
+        }
+        return family;
+    }
+    readonly property string font: resolveFont(Config.appearance.font, ["Maple Mono NF", "JetBrainsMono Nerd Font", "monospace"])
+    readonly property string iconFont: resolveFont(Config.appearance.iconFont, ["FantasqueSansM Nerd Font", "JetBrainsMono Nerd Font", "monospace"])
     readonly property int fontSize: Config.appearance.fontSize
     readonly property int fontSmall: Math.max(9, fontSize - 2)
     readonly property int fontLarge: fontSize + 4

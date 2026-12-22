@@ -38,7 +38,7 @@ Variants {
             id: bar
             anchors.fill: parent
             anchors.margins: win.style === "minimal" ? 0 : (Config.bar.floating ? Config.bar.margin : 0)
-            color: win.style === "islands" ? "transparent" : Theme.glassTint
+            color: win.style === "islands" ? "transparent" : Theme.barTint
             radius: win.style === "solid" && Config.bar.floating ? Theme.radius : 0
             border.width: win.style === "solid" && Config.bar.floating ? 1 : 0
             border.color: Theme.glassBorder
@@ -75,7 +75,7 @@ Variants {
                 width: leftRow.width + 16
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.glassTint
+                color: Theme.barTint
                 border.width: 1
                 border.color: Theme.glassBorder
             }
@@ -86,7 +86,7 @@ Variants {
                 width: centerPill.width + 12
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.glassTint
+                color: Theme.barTint
                 border.width: 1
                 border.color: Theme.glassBorder
             }
@@ -97,7 +97,7 @@ Variants {
                 width: rightRow.width + 16
                 height: bar.height
                 radius: Config.bar.floating ? Theme.radius : Theme.radiusSmall
-                color: Theme.glassTint
+                color: Theme.barTint
                 border.width: 1
                 border.color: Theme.glassBorder
             }
