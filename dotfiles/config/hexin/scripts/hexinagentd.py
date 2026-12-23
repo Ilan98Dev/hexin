@@ -1429,15 +1429,12 @@ def tool_fetch_url(args):
     return True, _clip("Fetched %s\n\n%s" % (url, text or "(empty page)"))
 
 
-def tool_web_search(args):
-    query = (args.get("query") or "").strip()
-    if not query:
-        return False, "query is required"
+# Search providers are tried in order. DuckDuckGo's HTML endpoint is clean
+# when it answers, but it increasingly serves a bot challenge (202 + CAPTCHA)
+# to desktop IPs; Seznam's web results need no key and fill in reliably.
+def _web_search_duckduckgo(query):
     url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote_plus(query)
-    try:
-        raw, _ = _http_get(url, timeout=25)
-    except Exception as exc:  # noqa: BLE001
-        return False, "Search failed: %s" % exc
+    raw, _ = _http_get(url, timeout=25)
     page = raw.decode("utf-8", "replace")
 
     snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', page, re.S)
@@ -1454,15 +1451,84 @@ def tool_web_search(args):
         qs = urllib.parse.parse_qs(parsed.query)
         if "uddg" in qs:
             href = qs["uddg"][0]
+        if not re.match(r"^https?://", href):
+            continue
         title = html_to_text(inner) or href
         snippet = ""
         if i < len(snippets):
             snippet = html_to_text(snippets[i])
-        results.append("%d. %s\n   %s\n   %s" % (len(results) + 1, title, href, snippet))
+        results.append((title, href, snippet))
 
-    if not results:
-        return True, "No results for %r (the search provider may be blocking requests)." % query
-    return True, _clip("Search: %s\n\n%s" % (query, "\n\n".join(results[:8])))
+    if results:
+        return results, None
+    if re.search(r"(?i)captcha|anomaly|bots use duckduckgo|challenge", page):
+        return [], "blocked by a bot challenge"
+    return [], "no results"
+
+
+def _web_search_seznam(query):
+    url = "https://search.seznam.cz/?q=" + urllib.parse.quote_plus(query)
+    raw, _ = _http_get(url, timeout=25)
+    page = raw.decode("utf-8", "replace")
+
+    headings = list(
+        re.finditer(r'<a\b([^>]*\bdata-e-a="heading"[^>]*)>(.*?)</a>', page, re.S)
+    )
+    results = []
+    for i, m in enumerate(headings):
+        hm = re.search(r'\bhref="([^"]*)"', m.group(1))
+        if not hm:
+            continue
+        href = html_module.unescape(hm.group(1))
+        if not re.match(r"^https?://", href):
+            continue
+        title = html_to_text(m.group(2)) or href
+        end = headings[i + 1].start() if i + 1 < len(headings) else min(len(page), m.end() + 8000)
+        segment = page[m.end():end]
+        sm = re.search(
+            r'<div[^>]*class="[^"]*\be69e8d\b[^"]*"[^>]*>(.*?)</div>', segment, re.S
+        )
+        snippet = html_to_text(sm.group(1)) if sm else ""
+        results.append((title, href, snippet))
+
+    if results:
+        return results, None
+    if re.search(r"(?i)captcha|ověřte|ověření|robot", page):
+        return [], "blocked by a bot challenge"
+    return [], "no results"
+
+
+def _format_web_results(query, results):
+    lines = []
+    for i, (title, url, snippet) in enumerate(results[:8], 1):
+        entry = "%d. %s\n   %s" % (i, title, url)
+        if snippet:
+            entry += "\n   " + snippet
+        lines.append(entry)
+    return _clip("Search: %s\n\n%s" % (query, "\n\n".join(lines)))
+
+
+def tool_web_search(args):
+    query = (args.get("query") or "").strip()
+    if not query:
+        return False, "query is required"
+    failures = []
+    for name, search in (
+        ("DuckDuckGo", _web_search_duckduckgo),
+        ("Seznam", _web_search_seznam),
+    ):
+        try:
+            results, problem = search(query)
+        except Exception as exc:  # noqa: BLE001
+            failures.append("%s: %s" % (name, exc))
+            continue
+        if results:
+            return True, _format_web_results(query, results)
+        if problem:
+            failures.append("%s: %s" % (name, problem))
+    if failures:
+        return True, "No results for %r (%s)." % (query, "; ".join(failures))
+    return True, "No results for %r." % query
 
 
 def _png_size(path):

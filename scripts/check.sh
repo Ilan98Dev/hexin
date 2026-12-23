@@ -33,4 +33,7 @@ done
 echo "== Rust CLI"
 (cd "$ROOT/hexin-bin/cli" && cargo test --locked)
 
+echo "== HexinAgent Python tests"
+python3 -m unittest discover -s "$ROOT/tests" -p 'test_*.py'
+
 echo "All checks passed."
