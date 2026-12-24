@@ -24,6 +24,7 @@ Responses
   {"type": "input", "id", "callId", "name", "args", "prompt", "secret"}
   {"type": "tool", "id", "callId", "name", "args", "pending"?}
   {"type": "tool", "id", "callId", "name", "args", "output", "ok", "denied"?}
+  {"type": "plan", "id", "callId", "steps": [{"title", "status"}]}
   {"type": "run-result", "id", "command", "title", "output", "exitCode", "error"}
   {"type": "proposal", "title", "message", "code"}      (legacy path)
 
@@ -37,6 +38,12 @@ immediately, using ydotool and the logical monitor layout that the screenshot
 tool reports.
 Coding projects live under ~/Projects/HexinAgent; run_command takes an optional
 `cwd` (a project name or absolute path) so builds and tests run there.
+
+`update_plan` creates or replaces the visible step-by-step task list for the
+current request and streams it to the UI as a `plan` event. It is a UI/progress
+tool (no files or commands): the full list is sent each time, statuses are
+`pending`, `in_progress` or `completed`, and at most one step may be in progress
+at once so the agent works through complex tasks one step at a time.
 
 Settings > HexinAgent policy arrives in each `agent` request as `enabled`,
 `features` and `approvals`. Disabled tools are removed from the model's tool
@@ -104,7 +111,8 @@ _cancel_lock = threading.Lock()
 MAX_OUTPUT = 4000
 MAX_TOOL_OUTPUT = 12000
 MAX_READ_BYTES = 200000
-MAX_AGENT_STEPS = 24
+# Planned multi-step tasks need room for several tool turns per step.
+MAX_AGENT_STEPS = 48
 APPROVAL_TIMEOUT = 600
 INPUT_TIMEOUT = 600
 # How long the pty has to stay quiet before its tail is treated as a prompt.
@@ -602,6 +610,28 @@ TOOL_SPECS = [
                 "query": {"type": "string", "description": "Search query."},
             },
             "required": ["query"],
+        },
+    },
+    {
+        "name": "update_plan",
+        "description": "Create or update the visible task list for the current request. For complex or multi-step work, split the job into a short ordered list of concrete steps first, then work through them one by one. Always send the complete list on every update, mark the step you are working on as `in_progress`, and mark it `completed` as soon as it is done before moving to the next. At most one step may be `in_progress` at a time. Skip this tool for simple one-step requests.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "description": "The complete ordered task list, including already completed steps.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Short, concrete task description."},
+                            "status": {"type": "string", "enum": ["pending", "in_progress", "completed"], "description": "Task state: pending, in_progress or completed."},
+                        },
+                        "required": ["title", "status"],
+                    },
+                },
+            },
+            "required": ["steps"],
         },
     },
     {
@@ -2491,6 +2521,88 @@ def tool_run_command(args):
     return result["ok"], body
 
 
+MAX_PLAN_STEPS = 30
+MAX_PLAN_TITLE = 240
+PLAN_STATUS_ALIASES = {
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+    "next": "pending",
+    "in_progress": "in_progress",
+    "inprogress": "in_progress",
+    "active": "in_progress",
+    "doing": "in_progress",
+    "working": "in_progress",
+    "completed": "completed",
+    "complete": "completed",
+    "done": "completed",
+    "finished": "completed",
+}
+
+
+def normalize_plan_steps(args):
+    """Validate and normalise an update_plan argument list.
+
+    Returns a fresh list of {"title", "status"} dicts or raises ValueError with
+    a message the model can act on.
+    """
+    raw = args.get("steps") if isinstance(args, dict) else None
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("steps must be a non-empty list of {title, status} objects")
+    if len(raw) > MAX_PLAN_STEPS:
+        raise ValueError("steps may contain at most %d tasks" % MAX_PLAN_STEPS)
+    steps = []
+    in_progress = 0
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise ValueError("step %d must be an object with title and status" % index)
+        title = item.get("title")
+        if not isinstance(title, str) or not title.strip():
+            title = item.get("content")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("step %d needs a non-empty title" % index)
+        title = re.sub(r"\s+", " ", title).strip()
+        if len(title) > MAX_PLAN_TITLE:
+            raise ValueError(
+                "step %d title is too long (max %d characters)"
+                % (index, MAX_PLAN_TITLE)
+            )
+        raw_status = item.get("status", "pending")
+        key = re.sub(r"[\s-]+", "_", str(raw_status or "pending").strip().lower())
+        status = PLAN_STATUS_ALIASES.get(key)
+        if not status:
+            raise ValueError(
+                "step %d has invalid status `%s`; use pending, in_progress or "
+                "completed" % (index, raw_status)
+            )
+        if status == "in_progress":
+            in_progress += 1
+        steps.append({"title": title, "status": status})
+    if in_progress > 1:
+        raise ValueError(
+            "only one step may be in_progress at a time; mark the rest pending "
+            "or completed"
+        )
+    return steps
+
+
+def format_plan_output(steps):
+    marks = {"completed": "[x]", "in_progress": "[~]", "pending": "[ ]"}
+    done = sum(1 for step in steps if step["status"] == "completed")
+    lines = ["Task list updated (%d/%d completed):" % (done, len(steps))]
+    for index, step in enumerate(steps, 1):
+        lines.append("%d. %s %s" % (index, marks[step["status"]], step["title"]))
+    return "\n".join(lines)
+
+
+def tool_update_plan(args):
+    try:
+        steps = normalize_plan_steps(args)
+    except ValueError as exc:
+        return False, str(exc)
+    return True, format_plan_output(steps)
+
+
 def preflight_change(name, args):
     """Validate a write/edit before asking the user to approve it.
 
@@ -2701,6 +2813,7 @@ TOOL_FUNCS = {
     "search_files": tool_search_files,
     "fetch_url": tool_fetch_url,
     "web_search": tool_web_search,
+    "update_plan": tool_update_plan,
     "screenshot": tool_screenshot,
     "mouse_move": tool_mouse_move,
     "mouse_click": tool_mouse_click,
@@ -3197,6 +3310,25 @@ def handle_agent(req):
                     )
                     _send_tool_refusal(request_id, call, args, reason)
                     results.append((call, False, reason, None))
+                    continue
+
+                if name == "update_plan":
+                    # Planning is UI/progress state only: validate, stream the
+                    # new list to the card, and feed a compact summary back to
+                    # the model. It never touches files or asks for approval.
+                    try:
+                        steps = normalize_plan_steps(args)
+                    except ValueError as exc:
+                        ok, output = False, str(exc)
+                    else:
+                        ok, output = True, format_plan_output(steps)
+                        send({
+                            "type": "plan",
+                            "id": request_id,
+                            "callId": call["id"],
+                            "steps": steps,
+                        })
+                    results.append((call, ok, output, None))
                     continue
 
                 if name == "run_command":

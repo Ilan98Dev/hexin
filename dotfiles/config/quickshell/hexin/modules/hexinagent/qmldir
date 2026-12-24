@@ -7,3 +7,4 @@ AgentSettingsView 1.0 AgentSettingsView.qml
 ChatBubble 1.0 ChatBubble.qml
 ChatComposer 1.0 ChatComposer.qml
 ChatView 1.0 ChatView.qml
+PlanCard 1.0 PlanCard.qml

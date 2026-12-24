@@ -212,8 +212,16 @@ Item {
             }
 
             Txt {
-                text: !HexinAgent.enabled ? "off" : (HexinAgent.runningCommand ? "running…" : (HexinAgent.busy ? "thinking…" : (HexinAgent.modelReady ? "ready" : "needs a key")))
-                color: HexinAgent.enabled ? Theme.subtext : Theme.red
+                Layout.maximumWidth: 230
+                elide: Text.ElideRight
+                text: !HexinAgent.enabled ? "off"
+                    : (HexinAgent.runningCommand ? "running…"
+                    : (HexinAgent.busy
+                        ? (HexinAgent.activeStepTitle.length ? HexinAgent.activeStepTitle : "thinking…")
+                        : (HexinAgent.modelReady ? "ready" : "needs a key")))
+                color: HexinAgent.enabled
+                    ? (HexinAgent.busy && HexinAgent.activeStepTitle.length ? Theme.accent : Theme.subtext)
+                    : Theme.red
                 font.pixelSize: Theme.fontSmall
             }
 
@@ -272,12 +280,14 @@ Item {
                             return ({});
                         }
                     }
+                    readonly property bool isPlan: msg.role === "plan"
 
                     width: stream.width
-                    height: bubble.implicitHeight
+                    height: isPlan ? planCard.implicitHeight : bubble.implicitHeight
 
                     ChatBubble {
                         id: bubble
+                        visible: !delegateRoot.isPlan
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(820, parent.width - 48)
                         maxWidth: width
@@ -288,6 +298,17 @@ Item {
                         onRunRequested: code => HexinAgent.approveCommand(code)
                         onToolDecision: (callId, approved) => HexinAgent.approveTool(callId, approved)
                         onInputSubmitted: (callId, value, cancelled) => HexinAgent.submitInput(callId, value, cancelled)
+                    }
+
+                    PlanCard {
+                        id: planCard
+                        visible: delegateRoot.isPlan
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(820, parent.width - 48)
+                        message: delegateRoot.msg
+                        index: delegateRoot.index
+                        stagger: root.bulkAppend
+                        showTime: true
                     }
                 }
             }

@@ -127,6 +127,50 @@ class ApprovalPolicyTests(unittest.TestCase):
         self.assertFalse(daemon.approval_required("keyboard_key", {"commands": True}))
 
 
+class PlanToolTests(unittest.TestCase):
+    def test_normalizes_statuses_and_formats_progress(self):
+        steps = daemon.normalize_plan_steps({"steps": [
+            {"title": "  Read   the files ", "status": "done"},
+            {"title": "Write the change", "status": "working"},
+            {"title": "Run tests", "status": "todo"},
+        ]})
+        self.assertEqual(steps, [
+            {"title": "Read the files", "status": "completed"},
+            {"title": "Write the change", "status": "in_progress"},
+            {"title": "Run tests", "status": "pending"},
+        ])
+        ok, output = daemon.tool_update_plan({"steps": steps})
+        self.assertTrue(ok)
+        self.assertIn("Task list updated (1/3 completed):", output)
+        self.assertIn("1. [x] Read the files", output)
+        self.assertIn("2. [~] Write the change", output)
+        self.assertIn("3. [ ] Run tests", output)
+
+    def test_rejects_empty_and_multiple_active_steps(self):
+        for args, needle in (
+            ({}, "non-empty list"),
+            ({"steps": []}, "non-empty list"),
+            ({"steps": [{"title": "  ", "status": "pending"}]}, "non-empty title"),
+            ({"steps": [{"title": "x", "status": "sideways"}]}, "invalid status"),
+            ({"steps": [
+                {"title": "a", "status": "in_progress"},
+                {"title": "b", "status": "in_progress"},
+            ]}, "only one step"),
+        ):
+            ok, output = daemon.tool_update_plan(args)
+            self.assertFalse(ok, args)
+            self.assertIn(needle, output)
+
+    def test_plan_tool_is_always_available(self):
+        names = [t["name"] for t in daemon.enabled_tools({
+            "projects": False, "commands": False, "files": False,
+            "packages": False, "web": False, "screenshots": False,
+            "mouse": False,
+        })]
+        self.assertIn("update_plan", names)
+        self.assertFalse(daemon.approval_required("update_plan", {"commands": True}))
+
+
 class ImageAttachmentTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -524,6 +568,86 @@ class AgentLoopPolicyTests(unittest.TestCase):
         daemon.handle_agent(self._request(approvals={"commands": False}))
         self.assertEqual(self.approvals, [])
         self.assertEqual(self.runs[0][0], "run_command")
+
+    def test_update_plan_streams_event_and_tool_result_without_approval(self):
+        steps = [
+            {"title": "Inspect files", "status": "completed"},
+            {"title": "Implement change", "status": "in_progress"},
+            {"title": "Run tests", "status": "pending"},
+        ]
+        responses = [
+            {"choices": [{"message": {
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_plan",
+                    "type": "function",
+                    "function": {
+                        "name": "update_plan",
+                        "arguments": json.dumps({"steps": steps}),
+                    },
+                }],
+            }}]},
+            {"choices": [{"message": {"content": "Working on it."}}]},
+        ]
+        payloads = []
+
+        def fake_http(_url, _headers, payload):
+            payloads.append(payload)
+            return responses.pop(0)
+
+        daemon.http_json = fake_http
+
+        def forbidden(*_a, **_k):
+            raise AssertionError("update_plan must not ask for approval")
+
+        daemon.await_approval = forbidden
+        daemon.handle_agent(self._request())
+        plans = self._events("plan")
+        self.assertEqual(len(plans), 1)
+        self.assertEqual(plans[0]["id"], "policy-test")
+        self.assertEqual(plans[0]["callId"], "call_plan")
+        self.assertEqual(plans[0]["steps"], steps)
+        self.assertEqual(self._events("tool"), [])
+        self.assertEqual(self._events("done")[-1]["text"], "Working on it.")
+        tool_messages = [
+            m for m in payloads[1]["messages"] if m.get("role") == "tool"
+        ]
+        self.assertEqual(len(tool_messages), 1)
+        self.assertIn("Task list updated (1/3 completed)", tool_messages[0]["content"])
+
+    def test_invalid_plan_is_returned_to_model_without_plan_event(self):
+        bad = {"steps": [
+            {"title": "One", "status": "in_progress"},
+            {"title": "Two", "status": "in_progress"},
+        ]}
+        responses = [
+            {"choices": [{"message": {
+                "content": "",
+                "tool_calls": [{
+                    "id": "call_plan",
+                    "type": "function",
+                    "function": {
+                        "name": "update_plan",
+                        "arguments": json.dumps(bad),
+                    },
+                }],
+            }}]},
+            {"choices": [{"message": {"content": "I will fix the list."}}]},
+        ]
+        payloads = []
+
+        def fake_http(_url, _headers, payload):
+            payloads.append(payload)
+            return responses.pop(0)
+
+        daemon.http_json = fake_http
+        daemon.handle_agent(self._request())
+        self.assertEqual(self._events("plan"), [])
+        tool_messages = [
+            m for m in payloads[1]["messages"] if m.get("role") == "tool"
+        ]
+        self.assertEqual(len(tool_messages), 1)
+        self.assertIn("only one step", tool_messages[0]["content"])
 
     def test_disabled_input_feature_refuses_even_without_approval(self):
         self._provider_responses("keyboard_key", {"keys": "enter"})
