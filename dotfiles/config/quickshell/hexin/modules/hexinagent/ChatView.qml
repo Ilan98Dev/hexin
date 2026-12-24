@@ -62,6 +62,8 @@ Item {
 
     property string clipboardOut: ""
     property string clipboardErr: ""
+    property var importQueue: []
+    property string importErr: ""
 
     function pickImages() {
         if (imagePicker.running)
@@ -112,12 +114,39 @@ Item {
         Notifs.notify("Could not paste image", detail.length ? detail : "The clipboard image could not be read.", "dialog-information")
     }
 
+    function importPickedImages(paths) {
+        if (!Array.isArray(paths) || !paths.length)
+            return
+        importQueue = importQueue.concat(paths)
+        runImageImport()
+    }
+
+    function runImageImport() {
+        if (imageImport.running || !importQueue.length)
+            return
+        const batch = importQueue
+        importQueue = []
+        importErr = ""
+        imageImport.command = ["python3", HexinAgent.clipScript, "--import"].concat(batch)
+        imageImport.running = true
+    }
+
+    function finishImageImport(code) {
+        if (code !== 0) {
+            const detail = importErr.trim()
+            Notifs.notify("Could not attach image", detail.length ? detail : "The selected image could not be copied.", "dialog-information")
+        }
+        importErr = ""
+        if (importQueue.length)
+            Qt.callLater(root.runImageImport)
+    }
+
     // Reads the clipboard through wl-paste; images become attachments and
     // anything else is handed back to the editor as a normal text paste.
     Process {
         id: clipboardPaste
         running: false
-        command: ["python3", (Quickshell.env("HOME") || "") + "/.config/hexin/scripts/hexinagent-clip.py"]
+        command: ["python3", HexinAgent.clipScript]
 
         stdout: StdioCollector {
             waitForEnd: true
@@ -145,7 +174,7 @@ Item {
                     .map(p => p.trim())
                     .filter(p => p.length)
                 if (paths.length)
-                    HexinAgent.addPendingAttachments(paths)
+                    root.importPickedImages(paths)
             }
         }
 
@@ -153,6 +182,30 @@ Item {
             if (code === 127)
                 Notifs.notify("No image picker found", "Install zenity or kdialog to attach images in HexinAgent.", "dialog-information");
         }
+    }
+
+    // Image files chosen in the picker are copied into the persistent agent
+    // store before attaching, so moving the original later does not break the
+    // conversation's history.
+    Process {
+        id: imageImport
+        running: false
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const paths = text.split(/\r?\n/)
+                    .map(p => p.trim())
+                    .filter(p => p.length)
+                if (paths.length)
+                    HexinAgent.addPendingAttachments(paths)
+            }
+        }
+        stderr: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.importErr = text
+        }
+        onExited: (code, status) => Qt.callLater(() => root.finishImageImport(code))
     }
 
     Component.onCompleted: syncMessages()

@@ -93,6 +93,29 @@ class WebSearchTests(unittest.TestCase):
         self.assertIn("DuckDuckGo: blocked by a bot challenge", output)
         self.assertIn("Seznam: no results", output)
 
+    def test_both_provider_connection_errors_return_failure(self):
+        def unreachable(url, timeout=30):
+            raise OSError("network unreachable")
+
+        daemon._http_get = unreachable
+        ok, output = daemon.tool_web_search({"query": "ryoku"})
+        self.assertFalse(ok)
+        self.assertIn("Web search failed", output)
+        self.assertIn("DuckDuckGo", output)
+        self.assertIn("Seznam", output)
+        self.assertNotIn("No results", output)
+
+    def test_one_provider_error_still_uses_the_other(self):
+        def mixed(url, timeout=30):
+            if "duckduckgo" in url:
+                raise OSError("connection reset")
+            return SEZNAM_RESULTS, "text/html; charset=UTF-8"
+
+        daemon._http_get = mixed
+        ok, output = daemon.tool_web_search({"query": "ryoku"})
+        self.assertTrue(ok)
+        self.assertIn("Ryoku 1.0 desktop", output)
+
     def test_missing_query_is_rejected(self):
         ok, output = daemon.tool_web_search({"query": "  "})
         self.assertFalse(ok)
@@ -218,22 +241,37 @@ class ImageAttachmentTests(unittest.TestCase):
             {"role": "assistant", "content": "hi"},
         ])
 
-    def test_rejected_files_report_attachment_error(self):
+    def test_unavailable_attachments_do_not_block_later_turns(self):
         text = pathlib.Path(self.tmp.name) / "notes.txt"
         text.write_text("not an image")
-        with self.assertRaises(ValueError) as ctx:
-            daemon.prepare_messages("openai", [{
+        missing = pathlib.Path(self.tmp.name) / "missing.png"
+        wire = daemon.prepare_messages("openai", [
+            {
                 "role": "user",
                 "content": "look",
                 "attachments": [str(text)],
-            }])
-        self.assertIn("Cannot attach", str(ctx.exception))
-        with self.assertRaises(ValueError):
-            daemon.prepare_messages("openai", [{
+            },
+            {
                 "role": "user",
-                "content": "look",
-                "attachments": [str(pathlib.Path(self.tmp.name) / "missing.png")],
-            }])
+                "content": "and this",
+                "attachments": [str(self.png), str(missing)],
+            },
+            {"role": "user", "content": "plain follow-up"},
+        ])
+        self.assertEqual(len(wire), 3)
+        self.assertEqual(wire[0]["role"], "user")
+        self.assertIn("look", wire[0]["content"])
+        self.assertIn("attachment unavailable", wire[0]["content"])
+        self.assertIn("notes.txt", wire[0]["content"])
+        blocks = wire[1]["content"]
+        self.assertIsInstance(blocks, list)
+        self.assertTrue(any(b.get("type") == "image_url" for b in blocks))
+        text_blocks = "\n".join(
+            b.get("text", "") for b in blocks if b.get("type") == "text"
+        )
+        self.assertIn("and this", text_blocks)
+        self.assertIn("missing.png", text_blocks)
+        self.assertEqual(wire[2], {"role": "user", "content": "plain follow-up"})
 
 
 class ReasoningTests(unittest.TestCase):
@@ -475,6 +513,8 @@ class AgentLoopPolicyTests(unittest.TestCase):
         self.events = []
         self.runs = []
         self.approvals = []
+        with daemon._held_keys_lock:
+            daemon._held_keys.clear()
         daemon.send = lambda obj: self.events.append(obj) or True
         daemon.time.sleep = lambda _seconds: None
 
@@ -482,6 +522,8 @@ class AgentLoopPolicyTests(unittest.TestCase):
         for name, value in self.original.items():
             setattr(daemon, name, value)
         daemon.clear_cancelled("policy-test")
+        with daemon._held_keys_lock:
+            daemon._held_keys.clear()
 
     def _provider_responses(self, tool_name, args):
         tool_response = {"choices": [{"message": {
@@ -648,6 +690,88 @@ class AgentLoopPolicyTests(unittest.TestCase):
         ]
         self.assertEqual(len(tool_messages), 1)
         self.assertIn("only one step", tool_messages[0]["content"])
+
+    def test_held_keys_are_released_when_provider_fails(self):
+        first = {"choices": [{"message": {
+            "content": "",
+            "tool_calls": [{
+                "id": "call_down",
+                "type": "function",
+                "function": {
+                    "name": "keyboard_key",
+                    "arguments": json.dumps({
+                        "keys": "ctrl+shift+t", "action": "down",
+                    }),
+                },
+            }],
+        }}]}
+        calls = []
+
+        def fake_http(*_a, **_k):
+            if not calls:
+                calls.append("http")
+                return first
+            raise RuntimeError("provider failed")
+
+        daemon.http_json = fake_http
+        ydotool_calls = []
+
+        def fake_ydotool(args, timeout=10, input_text=None):
+            ydotool_calls.append(list(args))
+            return True, ""
+
+        original_ydotool = daemon._ydotool
+        daemon._ydotool = fake_ydotool
+        try:
+            daemon.handle_agent(self._request())
+        finally:
+            daemon._ydotool = original_ydotool
+        self.assertEqual(ydotool_calls[0],
+                         ["key", "-d", "18", "29:1", "42:1", "20:1"])
+        self.assertEqual(ydotool_calls[-1],
+                         ["key", "-d", "18", "20:0", "42:0", "29:0"])
+        self.assertIn("provider failed", self._events("error")[-1]["message"])
+        self.assertEqual(daemon._held_keys, {})
+
+    def test_held_keys_are_released_immediately_when_stopped(self):
+        first = {"choices": [{"message": {
+            "content": "",
+            "tool_calls": [{
+                "id": "call_down",
+                "type": "function",
+                "function": {
+                    "name": "keyboard_key",
+                    "arguments": json.dumps({"keys": "enter", "action": "down"}),
+                },
+            }],
+        }}]}
+        responses = [first]
+
+        def fake_http(*_a, **_k):
+            if responses:
+                return responses.pop(0)
+            daemon.mark_cancelled("policy-test")
+            return {"choices": [{"message": {"content": "ignored"}}]}
+
+        daemon.http_json = fake_http
+        ydotool_calls = []
+
+        def fake_ydotool(args, timeout=10, input_text=None):
+            ydotool_calls.append(list(args))
+            return True, ""
+
+        original_ydotool = daemon._ydotool
+        daemon._ydotool = fake_ydotool
+        try:
+            daemon.handle_agent(self._request())
+        finally:
+            daemon._ydotool = original_ydotool
+        self.assertEqual(ydotool_calls, [
+            ["key", "-d", "18", "28:1"],
+            ["key", "-d", "18", "28:0"],
+        ])
+        self.assertEqual(self._events("done"), [])
+        self.assertEqual(daemon._held_keys, {})
 
     def test_disabled_input_feature_refuses_even_without_approval(self):
         self._provider_responses("keyboard_key", {"keys": "enter"})

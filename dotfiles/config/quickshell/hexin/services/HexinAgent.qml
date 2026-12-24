@@ -30,6 +30,7 @@ Singleton {
     readonly property string historyPath: stateDir + "/history.json"
     readonly property string inputFifo: "/tmp/hexinagent_user_input.fifo"
     readonly property string ipcFifo: "/tmp/hexinagent_ipc.fifo"
+    readonly property string clipScript: (Quickshell.env("HOME") || "") + "/.config/hexin/scripts/hexinagent-clip.py"
 
     readonly property string defaultSystemPrompt: "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click, drag and scroll the mouse, type text and press keys, keep a visible task list for complex work, create projects, write and edit files, and run shell commands through tools. The user can also attach images to a message and you can see them. For a complex or multi-step task, first split it into a short ordered task list with update_plan (3-8 concrete steps), then work through it one by one: keep the current step in_progress, mark it completed when done, and update the list as you go; skip update_plan for simple one-off requests. Read-only tools run immediately; whether an action shows an approval card depends on the user's Settings > HexinAgent approval switches, so never assume an action was approved or denied until a tool result says so. Before clicking or typing, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, focus the right window, and say what you are about to do; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks."
     // Older builds stored these exact prompts; migrate them so existing installs
@@ -135,9 +136,12 @@ Singleton {
     // see it.
     property var postQueue: []
     property string postLine: ""
-    // Images picked in the composer and not sent yet. Files stay where they
-    // are; the daemon reads the path when the request is sent.
+    // Images picked in the composer and not sent yet. The clipboard helper
+    // copies them into stateDir/clipboard, so the stored path survives even if
+    // the user later moves or deletes the original file.
     property var pendingAttachments: []
+    property var attachmentCleanupRefs: []
+    property bool attachmentCleanupQueued: false
 
     readonly property int activeIndex: {
         for (let i = 0; i < conversations.length; i++) {
@@ -149,14 +153,18 @@ Singleton {
     readonly property var activeConversation: activeIndex >= 0 ? conversations[activeIndex] : null
     readonly property var messages: activeConversation ? (activeConversation.messages || []) : []
     readonly property string activeTitle: activeConversation ? (activeConversation.title || "New chat") : "New chat"
-    // The latest task list in this conversation and the step the agent is
-    // working on, so the chat header can show progress even if the card has
-    // scrolled out of view.
+    // The current request's task list and the step the agent is working on,
+    // so the chat header can show progress even if the card has scrolled out
+    // of view. Restricting it to activeRequestId avoids showing a stopped
+    // request's old step during a later simple question.
     readonly property var activePlan: {
+        if (!activeRequestId.length)
+            return null
         const msgs = activeConversation ? (activeConversation.messages || []) : []
         for (let i = msgs.length - 1; i >= 0; i--) {
             const m = msgs[i]
-            if (m && m.role === "plan" && Array.isArray(m.steps) && m.steps.length)
+            if (m && m.role === "plan" && m.requestId === activeRequestId
+                    && Array.isArray(m.steps) && m.steps.length)
                 return m
         }
         return null
@@ -284,15 +292,24 @@ Singleton {
     function addPendingAttachments(paths) {
         const list = Array.isArray(paths) ? paths : [paths]
         const next = (pendingAttachments || []).slice()
+        let rejected = false
         for (let i = 0; i < list.length; i++) {
             const p = String(list[i] || "").trim()
-            if (!p.length || next.indexOf(p) >= 0)
+            if (!p.length)
                 continue
-            if (next.length >= 8)
-                break
+            if (next.indexOf(p) >= 0) {
+                rejected = true
+                continue
+            }
+            if (next.length >= 8) {
+                rejected = true
+                continue
+            }
             next.push(p)
         }
         pendingAttachments = next
+        if (rejected)
+            scheduleAttachmentCleanup()
     }
 
     function removePendingAttachment(index) {
@@ -300,12 +317,53 @@ Singleton {
         if (index >= 0 && index < next.length) {
             next.splice(index, 1)
             pendingAttachments = next
+            scheduleAttachmentCleanup()
         }
     }
 
     function clearPendingAttachments() {
-        if ((pendingAttachments || []).length)
+        if ((pendingAttachments || []).length) {
             pendingAttachments = []
+            scheduleAttachmentCleanup()
+        }
+    }
+
+    function referencedAttachmentPaths() {
+        const refs = []
+        function addPath(p) {
+            if (typeof p === "string" && p.length && refs.indexOf(p) < 0)
+                refs.push(p)
+        }
+        for (let i = 0; i < conversations.length; i++) {
+            const msgs = conversations[i].messages || []
+            for (let j = 0; j < msgs.length; j++) {
+                const atts = msgs[j] ? msgs[j].attachments : null
+                if (Array.isArray(atts)) {
+                    for (let k = 0; k < atts.length; k++)
+                        addPath(atts[k])
+                }
+            }
+        }
+        const pending = pendingAttachments || []
+        for (let i = 0; i < pending.length; i++)
+            addPath(pending[i])
+        return refs
+    }
+
+    function scheduleAttachmentCleanup() {
+        if (!historyLoaded)
+            return
+        attachmentCleanupQueued = true
+        if (!attachmentCleanup.running)
+            runAttachmentCleanup()
+    }
+
+    function runAttachmentCleanup() {
+        if (attachmentCleanup.running)
+            return
+        attachmentCleanupQueued = false
+        attachmentCleanupRefs = referencedAttachmentPaths()
+        attachmentCleanup.running = true
     }
 
     function newChat() {
@@ -337,6 +395,7 @@ Singleton {
         if (next.length === 0)
             newChat()
         scheduleHistorySave()
+        scheduleAttachmentCleanup()
     }
 
     function selectChat(id) {
@@ -349,6 +408,7 @@ Singleton {
         conversations = []
         activeId = ""
         newChat()
+        scheduleAttachmentCleanup()
     }
 
     function modelsForProvider(id) {
@@ -1322,6 +1382,7 @@ Singleton {
         historyLoaded = true
         if (conversations.length === 0)
             newChat()
+        scheduleAttachmentCleanup()
     }
 
     function cleanPlanSteps(steps) {
@@ -1561,6 +1622,22 @@ Singleton {
         interval: 350
         repeat: false
         onTriggered: root.saveSettings()
+    }
+
+    // Delete attachment copies that no conversation (or pending composer)
+    // references any more. Referenced paths are sent as JSON on stdin so long
+    // histories do not overflow the process argument list.
+    Process {
+        id: attachmentCleanup
+        running: false
+        command: ["python3", root.clipScript, "--cleanup"]
+        stdinEnabled: true
+        onStarted: attachmentCleanup.write(JSON.stringify(root.attachmentCleanupRefs || []) + "\n")
+        onExited: {
+            attachmentCleanup.running = false
+            if (root.attachmentCleanupQueued)
+                Qt.callLater(root.runAttachmentCleanup)
+        }
     }
 
     FileView {

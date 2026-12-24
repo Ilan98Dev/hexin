@@ -107,6 +107,11 @@ REVIEW_COMMANDS = {"sudo", "pacman", "yay", "paru", "systemctl", "rm", "mkfs", "
 _send_lock = threading.Lock()
 _cancelled = set()
 _cancel_lock = threading.Lock()
+# Keys currently held down by keyboard_key(action="down") per request. They are
+# released when the matching up arrives or when the request ends, so a stop or
+# provider failure can never leave Ctrl/Shift/Alt stuck across the desktop.
+_held_keys = {}
+_held_keys_lock = threading.Lock()
 
 MAX_OUTPUT = 4000
 MAX_TOOL_OUTPUT = 12000
@@ -291,6 +296,9 @@ def is_cancelled(request_id):
 def mark_cancelled(request_id):
     with _cancel_lock:
         _cancelled.add(request_id)
+    # Release immediately so a stop while a provider call is still in flight
+    # does not leave a held key active for the whole HTTP timeout.
+    release_held_keys(request_id)
 
 
 def clear_cancelled(request_id):
@@ -1630,6 +1638,7 @@ def tool_web_search(args):
     if not query:
         return False, "query is required"
     failures = []
+    connected = 0
     for name, search in (
         ("DuckDuckGo", _web_search_duckduckgo),
         ("Seznam", _web_search_seznam),
@@ -1639,10 +1648,17 @@ def tool_web_search(args):
         except Exception as exc:  # noqa: BLE001
             failures.append("%s: %s" % (name, exc))
             continue
+        connected += 1
         if results:
             return True, _format_web_results(query, results)
         if problem:
             failures.append("%s: %s" % (name, problem))
+    # If every provider raised a connection error, the search did not run at
+    # all. Report that as a failure instead of a successful "No results".
+    if failures and connected == 0:
+        return False, "Web search failed for %r (%s)." % (
+            query, "; ".join(failures)
+        )
     if failures:
         return True, "No results for %r (%s)." % (query, "; ".join(failures))
     return True, "No results for %r." % query
@@ -1809,13 +1825,21 @@ def prepare_messages(kind, messages):
             if not isinstance(content, str):
                 content, _extra_thinking = _read_content(content)
             images = []
+            unavailable = []
             for raw in attachments:
                 if not isinstance(raw, str) or not raw.strip():
                     continue
                 try:
                     images.append(image_from_path(raw))
                 except ValueError as exc:
-                    raise ValueError("Cannot attach %s: %s" % (raw, exc))
+                    # Old history keeps its attachment paths. If a file was
+                    # moved or deleted later, skip that image instead of
+                    # blocking every following turn in the conversation.
+                    label = os.path.basename(raw.strip()) or "image"
+                    unavailable.append("%s (%s)" % (label, exc))
+            if unavailable:
+                note = "[attachment unavailable: %s]" % "; ".join(unavailable)
+                content = (content + "\n\n" + note).strip() if content else note
             if images:
                 if kind == "anthropic":
                     blocks = []
@@ -2382,6 +2406,48 @@ def _parse_key_combo(raw):
     return mods, keys
 
 
+def _hold_keys(request_id, codes):
+    if not request_id:
+        return
+    with _held_keys_lock:
+        held = _held_keys.setdefault(request_id, [])
+        for code in codes:
+            if code not in held:
+                held.append(code)
+
+
+def _release_tracked_keys(request_id, codes):
+    if not request_id:
+        return
+    with _held_keys_lock:
+        held = _held_keys.get(request_id)
+        if not held:
+            return
+        drop = set(codes)
+        remaining = [code for code in held if code not in drop]
+        if remaining:
+            _held_keys[request_id] = remaining
+        else:
+            _held_keys.pop(request_id, None)
+
+
+def release_held_keys(request_id):
+    """Release any keys this request left held, newest first."""
+    if not request_id:
+        return
+    with _held_keys_lock:
+        codes = _held_keys.pop(request_id, [])
+        others = set()
+        for other_id, other_codes in _held_keys.items():
+            if other_id != request_id:
+                others.update(other_codes)
+    release = [code for code in reversed(codes) if code not in others]
+    if release:
+        _ydotool(
+            ["key", "-d", "18"] + ["%d:0" % code for code in release]
+        )
+
+
 def tool_keyboard_type(args):
     text = args.get("text")
     if text is None:
@@ -2441,6 +2507,11 @@ def tool_keyboard_key(args):
     ok, err = _ydotool(cmd)
     if not ok:
         return False, err
+    request_id = getattr(_tool_ctx, "request_id", "") or ""
+    if action == "down":
+        _hold_keys(request_id, mods + keys)
+    elif action == "up":
+        _release_tracked_keys(request_id, mods + keys)
     label = str(raw).strip()
     times = " ×%d" % repeat if repeat > 1 else ""
     verb = {"tap": "Pressed", "down": "Held down", "up": "Released"}[action]
@@ -3454,6 +3525,7 @@ def handle_agent(req):
             return
         send({"type": "error", "id": request_id, "message": str(exc)})
     finally:
+        release_held_keys(request_id)
         clear_cancelled(request_id)
 
 
