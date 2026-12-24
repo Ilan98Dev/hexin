@@ -34,6 +34,17 @@ SettingsPage {
     }
 
     SettingRow {
+        opacity: root.agentOn ? 1 : 0.55
+        title: "Neon lights"
+        description: "Animated neon frame around the screen edges while the agent window is open. Turn off if you prefer a calmer desktop."
+
+        Toggle {
+            checked: root.ua.neon
+            onToggled: v => root.ua.neon = v
+        }
+    }
+
+    SettingRow {
         title: "Model & API key"
         description: HexinAgent.modelReady
             ? (HexinAgent.provider ? HexinAgent.provider.name : "Provider") + " · " + (HexinAgent.settings.model || "no model")
@@ -101,7 +112,7 @@ SettingsPage {
     SettingRow {
         opacity: root.agentOn ? 1 : 0.55
         title: "Run shell commands"
-        description: "The run_command tool. Every command still needs your approval before it runs."
+        description: "The run_command tool. Whether commands ask for approval first is set under Approval below."
 
         Toggle {
             checked: root.ua.commands
@@ -155,12 +166,72 @@ SettingsPage {
 
     SettingRow {
         opacity: root.agentOn ? 1 : 0.55
-        title: "Mouse control"
-        description: "See the screen and drive the pointer, clicks and scrolling with ydotool. Clicks always ask for approval. Requires the ydotool service, which the installer sets up."
+        title: "Keyboard & mouse control"
+        description: "See the screen, move the pointer, click, drag, scroll, type text and press key combinations with ydotool. By default it runs without asking; turn on approval below if you want to approve input first. Requires the ydotool service."
 
         Toggle {
             checked: root.ua.mouse
             onToggled: v => root.ua.mouse = v
+        }
+    }
+
+    SectionLabel {
+        text: "Approval"
+    }
+
+    Txt {
+        Layout.fillWidth: true
+        Layout.bottomMargin: 2
+        text: root.agentOn
+            ? "Choose which actions pause and show an approval card. Turn a switch off to let that kind of action run immediately; feature switches above still apply."
+            : "HexinAgent is off. Approval choices keep their values and take effect when you turn the agent back on."
+        color: Theme.subtext
+        font.pixelSize: Theme.fontSmall + 1
+        wrapMode: Text.Wrap
+        opacity: 0.9
+    }
+
+    SettingRow {
+        opacity: root.agentOn ? 1 : 0.55
+        title: "Ask before running shell commands"
+        description: "run_command waits for you to approve each command before it starts."
+
+        Toggle {
+            checked: root.ua.approveCommands
+            onToggled: v => root.ua.approveCommands = v
+        }
+    }
+
+    SettingRow {
+        opacity: root.agentOn ? 1 : 0.55
+        title: "Ask before changing files"
+        description: "write_file and edit_file wait for approval. Reading files never asks."
+
+        Toggle {
+            checked: root.ua.approveFiles
+            onToggled: v => root.ua.approveFiles = v
+        }
+    }
+
+    SettingRow {
+        opacity: root.agentOn ? 1 : 0.55
+        title: "Ask before creating projects"
+        description: "create_project waits for approval before making a folder under ~/Projects/HexinAgent."
+
+        Toggle {
+            checked: root.ua.approveProjects
+            onToggled: v => root.ua.approveProjects = v
+        }
+    }
+
+    SettingRow {
+        opacity: root.agentOn ? 1 : 0.55
+        title: "Ask before mouse clicks, dragging and keyboard input"
+        description: "mouse_click, mouse_drag, keyboard_type and keyboard_key wait for approval. Off by default: keyboard and mouse control can run without approval. Moving and scrolling the pointer never asks."
+
+        Toggle {
+            checked: root.ua.approveInput
+            onToggled: v => root.ua.approveInput = v
         }
     }
 
@@ -186,7 +257,7 @@ SettingsPage {
     Txt {
         Layout.fillWidth: true
         Layout.bottomMargin: 8
-        text: "Policy is enforced by the agent daemon. Read-only tools still run without an approval card; commands, file writes and project creation always ask first. API keys and chat history stay in the agent's own state folder and are never stored in the shell settings."
+        text: "Policy is enforced by the agent daemon. Read-only tools, pointer movement and scrolling always run immediately; the approval switches above decide the rest. Keyboard and mouse input is allowed without approval by default. API keys and chat history stay in the agent's own state folder and are never stored in the shell settings."
         color: Theme.subtext
         font.pixelSize: Theme.fontSmall + 1
         wrapMode: Text.Wrap

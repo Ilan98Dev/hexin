@@ -1,7 +1,7 @@
 # Maintainer: Ilan <ilhanzafar85@gmail.com>
 pkgname=hexin
 pkgver=0.3.0
-pkgrel=1
+pkgrel=2
 pkgdesc="The AI-powered Hyprland + Quickshell desktop for Hexin"
 arch=('x86_64')
 url="https://github.com/Ilan98Dev/hexin-bin"
@@ -11,6 +11,19 @@ makedepends=('cargo')
 optdepends=(
   'plymouth: Hexin boot splash (hexin-plymouth --enable)'
   'sddm: Hexin greeter theme (scripts/install-sddm.sh)'
+)
+# Theme files users customise locally: the recolourable Plymouth sprites
+# (see plymouth/hexin/README.md) and the SDDM palette/wallpaper written by
+# Settings > Lockscreen (hexin-sddm-theme). Listing them as backup files makes
+# package upgrades keep modified copies and write the new default as .pacnew;
+# code/layout files stay ordinary package files so fixes still apply.
+backup=(
+  'usr/share/plymouth/themes/hexin/bullets.png'
+  'usr/share/plymouth/themes/hexin/caret.png'
+  'usr/share/plymouth/themes/hexin/glow.png'
+  'usr/share/plymouth/themes/hexin/progress-fill.png'
+  'usr/share/sddm/themes/hexin/background.jpg'
+  'usr/share/sddm/themes/hexin/theme.conf'
 )
 source=("hexin-$pkgver.tar.gz")
 sha256sums=('SKIP')

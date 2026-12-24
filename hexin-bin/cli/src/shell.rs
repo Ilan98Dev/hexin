@@ -153,13 +153,16 @@ pub fn active_shell_target_or_fallback() -> ShellTarget {
 /// Shell lifecycle, Quickshell passthrough, IPC and logs.
 #[derive(Subcommand)]
 pub enum ShellAction {
-    /// Launch the Hexin Quickshell desktop (foreground by default, or --daemon).
+    /// Launch the Hexin Quickshell desktop detached in the background.
     Run {
         /// Load shell from this directory instead of ~/.config/quickshell/hexin.
         #[arg(long)]
         path: Option<PathBuf>,
-        /// Run detached in the background (logs to ~/.local/state/hexin/shell.log).
+        /// Keep the shell attached to this terminal (foreground) instead of detaching.
         #[arg(short, long)]
+        foreground: bool,
+        /// Compatibility alias: detached is now the default.
+        #[arg(short = 'd', long, hide = true, conflicts_with = "foreground")]
         daemon: bool,
         /// Stop any already-running Hexin shell instance first.
         #[arg(long)]
@@ -216,10 +219,12 @@ pub fn dispatch(action: ShellAction) -> Result<ExitCode> {
     match action {
         ShellAction::Run {
             path,
+            foreground,
             daemon,
             replace,
         } => {
-            cmd_run(path.as_deref(), daemon, replace)?;
+            debug_assert!(!(daemon && foreground));
+            cmd_run(path.as_deref(), foreground, replace)?;
             Ok(ExitCode::SUCCESS)
         }
         ShellAction::Restart { path } => {
@@ -410,8 +415,9 @@ pub fn cmd_ipc(args: &[String]) -> Result<ExitCode> {
     Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
 }
 
-/// Start the Hexin shell (foreground by default, like `dms run`, or detached with `--daemon`).
-pub fn cmd_run(path: Option<&Path>, daemon: bool, replace: bool) -> Result<()> {
+/// Start the Hexin shell detached so closing the terminal does not kill it.
+/// Pass `foreground = true` to keep `qs` attached to the current terminal.
+pub fn cmd_run(path: Option<&Path>, foreground: bool, replace: bool) -> Result<()> {
     ensure_qs()?;
     let previous = resolve_shell_target(None).ok();
     let target = resolve_shell_target(path)?;
@@ -432,22 +438,20 @@ pub fn cmd_run(path: Option<&Path>, daemon: bool, replace: bool) -> Result<()> {
         return Ok(());
     }
 
-    if daemon {
+    if !foreground {
         spawn_detached(&qs_args)?;
+        let log_path = shell_log_path()?;
         println!(
             "{} Hexin shell started in background ({})",
             green("OK"),
             target.dir.display()
         );
+        println!("  Log: {}", log_path.display());
         return Ok(());
     }
 
-    let log_path = shell_log_path()?;
-    if let Some(parent) = log_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
     println!(
-        "{} Launching Hexin shell from {}…",
+        "{} Launching Hexin shell in the foreground from {}…",
         green("=>"),
         target.dir.display()
     );

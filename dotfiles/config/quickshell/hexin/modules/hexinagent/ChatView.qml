@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
 import qs.config
 import qs.services
 import qs.components
@@ -43,15 +45,114 @@ Item {
         else if (added === 1)
             bulkAppend = false
 
+        // ListModel roles must keep one type. Storing the message object
+        // directly makes Qt infer a List role on some builds and then reject
+        // every update as a VariantMap; a JSON string is always a string and
+        // parses back into the same plain data the chat history uses.
         for (let i = 0; i < msgs.length; i++) {
             if (i < messageModel.count) {
                 if (syncedMessages[i] !== msgs[i])
-                    messageModel.setProperty(i, "msg", msgs[i])
+                    messageModel.setProperty(i, "payload", JSON.stringify(msgs[i]))
             } else {
-                messageModel.append({ msg: msgs[i] })
+                messageModel.append({ payload: JSON.stringify(msgs[i]) })
             }
         }
         syncedMessages = msgs.slice()
+    }
+
+    property string clipboardOut: ""
+    property string clipboardErr: ""
+
+    function pickImages() {
+        if (imagePicker.running)
+            return
+        imagePicker.command = ["sh", "-c",
+            'd="$HOME"; if command -v zenity >/dev/null 2>&1; then ' +
+            'exec zenity --file-selection --multiple --separator="|" ' +
+            '--title="Attach images" ' +
+            '--file-filter="Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp" --filename="$d/"; ' +
+            'elif command -v kdialog >/dev/null 2>&1; then ' +
+            'exec kdialog --getopenfilename "$d" ' +
+            '"Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)" --multiple --separator "|"; ' +
+            'else exit 127; fi']
+        imagePicker.running = true
+    }
+
+    function pasteClipboard() {
+        if (clipboardPaste.running) {
+            composer.pasteText()
+            return
+        }
+        clipboardOut = ""
+        clipboardErr = ""
+        clipboardPaste.running = true
+    }
+
+    function finishClipboardPaste(code) {
+        if (code === 0) {
+            const path = clipboardOut.trim()
+            if (path.length) {
+                const before = (HexinAgent.pendingAttachments || []).length
+                HexinAgent.addPendingAttachments([path])
+                if ((HexinAgent.pendingAttachments || []).length === before && before >= 8)
+                    Notifs.notify("Image limit reached", "A message can carry up to 8 images.", "dialog-information")
+            }
+            return
+        }
+        if (code === 3) {
+            composer.pasteText()
+            return
+        }
+        if (code === 4) {
+            composer.pasteText()
+            Notifs.notify("Image paste needs wl-clipboard", "Install wl-clipboard so HexinAgent can read images from the clipboard.", "dialog-information")
+            return
+        }
+        const detail = clipboardErr.trim()
+        Notifs.notify("Could not paste image", detail.length ? detail : "The clipboard image could not be read.", "dialog-information")
+    }
+
+    // Reads the clipboard through wl-paste; images become attachments and
+    // anything else is handed back to the editor as a normal text paste.
+    Process {
+        id: clipboardPaste
+        running: false
+        command: ["python3", (Quickshell.env("HOME") || "") + "/.config/hexin/scripts/hexinagent-clip.py"]
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.clipboardOut = text
+        }
+        stderr: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.clipboardErr = text
+        }
+        // Let both collectors deliver their last chunk before reading them.
+        onExited: (code, status) => Qt.callLater(() => root.finishClipboardPaste(code))
+    }
+
+    Process {
+        id: imagePicker
+        running: false
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const raw = text.trim()
+                if (!raw.length)
+                    return
+                const paths = raw.split("|")
+                    .map(p => p.trim())
+                    .filter(p => p.length)
+                if (paths.length)
+                    HexinAgent.addPendingAttachments(paths)
+            }
+        }
+
+        onExited: (code, status) => {
+            if (code === 127)
+                Notifs.notify("No image picker found", "Install zenity or kdialog to attach images in HexinAgent.", "dialog-information");
+        }
     }
 
     Component.onCompleted: syncMessages()
@@ -162,8 +263,15 @@ Item {
                 delegate: Item {
                     id: delegateRoot
 
-                    required property var msg
+                    required property string payload
                     required property int index
+                    readonly property var msg: {
+                        try {
+                            return JSON.parse(payload);
+                        } catch (e) {
+                            return ({});
+                        }
+                    }
 
                     width: stream.width
                     height: bubble.implicitHeight
@@ -376,7 +484,7 @@ Item {
 
             Txt {
                 Layout.fillWidth: true
-                text: "Turn it back on in Settings → HexinAgent. The same page has the per-feature switches for projects, commands, files, packages, web, screenshots and the mouse."
+                text: "Turn it back on in Settings → HexinAgent. The same page has the per-feature switches for projects, commands, files, packages, web, screenshots, keyboard & mouse and neon lights, plus the approval choices."
                 color: Theme.subtext
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
@@ -456,8 +564,12 @@ Item {
             canStop: HexinAgent.busy && !HexinAgent.runningCommand
             hint: HexinAgent.runningCommand ? "Running the approved command…" : ""
             modelLabel: HexinAgent.settings.model || ""
+            attachments: HexinAgent.pendingAttachments
             onSend: text => HexinAgent.sendMessage(text)
             onStop: HexinAgent.stop()
+            onAttachRequested: root.pickImages()
+            onPasteRequested: root.pasteClipboard()
+            onRemoveAttachment: index => HexinAgent.removePendingAttachment(index)
         }
     }
 

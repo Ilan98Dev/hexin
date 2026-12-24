@@ -7,8 +7,9 @@ import qs.services
 // Ambient neon edge lighting, one surface per monitor.
 //
 // It fades in while the HexinAgent window is open and fades out when it
-// closes. The surface is a click-through overlay (empty input region), so it
-// never steals focus or blocks the desktop underneath.
+// closes or when Settings > HexinAgent > Neon lights is turned off. The
+// surface is a click-through overlay (empty input region), so it never steals
+// focus or blocks the desktop underneath.
 //
 // While the agent is thinking a bright sine wave travels clockwise around the
 // frame. While the reply streams in the wave softens and raises its floor, so
@@ -154,12 +155,12 @@ Variants {
             duration: Math.max(180, Theme.anim + 90)
             easing.type: Easing.InOutSine
 
-            onFinished: if (!HexinAgent.visible || !HexinAgent.enabled)
+            onFinished: if (!HexinAgent.visible || !HexinAgent.enabled || !HexinAgent.neon)
                 win.active = false
         }
 
         function sync() {
-            if (HexinAgent.visible && HexinAgent.enabled) {
+            if (HexinAgent.visible && HexinAgent.enabled && HexinAgent.neon) {
                 win.active = true;
                 if (Theme.anim <= 0) {
                     glow.opacity = 1;
@@ -186,6 +187,9 @@ Variants {
                 win.sync();
             }
             function onEnabledChanged() {
+                win.sync();
+            }
+            function onNeonChanged() {
                 win.sync();
             }
         }

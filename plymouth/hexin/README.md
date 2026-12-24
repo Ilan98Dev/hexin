@@ -91,6 +91,14 @@ To change the accent, regenerate `glow.png`, `bullets.png`, `caret.png` and
 `progress-fill.png` with the new colour. Keep `logo.png` and the track
 unchanged.
 
+Local colour changes are preserved: the `hexin` package marks those four
+recolourable sprites in `/usr/share/plymouth/themes/hexin` as package backup
+files (`backup=()`), so upgrades keep modified copies and write the new defaults
+as `.pacnew` instead of overwriting them; untouched code and layout files still
+update normally. `hexin materialize` only writes `~/.config` and
+`~/.local/bin`; it never touches system theme files. Likewise `./install.sh`
+keeps existing modified files unless you pass `--force`.
+
 ## Testing the script
 
 `hexin.script` is Plymouth's small scripting language, not Lua or QML. A full

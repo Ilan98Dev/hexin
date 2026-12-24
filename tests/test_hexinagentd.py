@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Regression tests for HexinAgent's web search tool."""
+"""Regression tests for HexinAgent's tools, approvals, images and reasoning."""
 
+import base64
 import importlib.util
+import json
 import pathlib
+import struct
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DAEMON = ROOT / "dotfiles/config/hexin/scripts/hexinagentd.py"
@@ -92,6 +97,443 @@ class WebSearchTests(unittest.TestCase):
         ok, output = daemon.tool_web_search({"query": "  "})
         self.assertFalse(ok)
         self.assertEqual(output, "query is required")
+
+
+def fake_png(width=640, height=480):
+    """Minimal bytes the daemon can sniff/size without decoding pixels."""
+    return (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
+            + struct.pack(">II", width, height) + b"\x08\x02\x00\x00\x00")
+
+
+class ApprovalPolicyTests(unittest.TestCase):
+    def test_defaults_keep_command_file_project_approval_and_allow_input(self):
+        for name in ("run_command", "write_file", "edit_file", "create_project"):
+            self.assertTrue(daemon.approval_required(name, {}), name)
+        for name in ("mouse_click", "mouse_drag", "keyboard_type", "keyboard_key"):
+            self.assertFalse(daemon.approval_required(name, {}), name)
+        for name in ("read_file", "list_dir", "search_files", "fetch_url",
+                     "web_search", "screenshot", "mouse_move", "mouse_scroll"):
+            self.assertFalse(daemon.approval_required(name, {}), name)
+
+    def test_approvals_map_can_toggle_each_category(self):
+        self.assertFalse(daemon.approval_required("run_command", {"commands": False}))
+        self.assertFalse(daemon.approval_required("write_file", {"files": False}))
+        self.assertFalse(daemon.approval_required("create_project", {"projects": False}))
+        self.assertTrue(daemon.approval_required("mouse_click", {"input": True}))
+        self.assertTrue(daemon.approval_required("keyboard_type", {"input": True}))
+        self.assertFalse(daemon.approval_required("mouse_click", {"input": False}))
+        # Missing categories use their own defaults, not other entries.
+        self.assertTrue(daemon.approval_required("run_command", {"input": False}))
+        self.assertFalse(daemon.approval_required("keyboard_key", {"commands": True}))
+
+
+class ImageAttachmentTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.png = pathlib.Path(self.tmp.name) / "picture.png"
+        self.png.write_bytes(fake_png(800, 600))
+
+    def test_openai_messages_use_image_url_content(self):
+        wire = daemon.prepare_messages("openai", [{
+            "role": "user",
+            "content": "What is in this picture?",
+            "attachments": [str(self.png)],
+        }])
+        self.assertEqual(len(wire), 1)
+        blocks = wire[0]["content"]
+        self.assertIsInstance(blocks, list)
+        self.assertEqual(blocks[0], {"type": "text", "text": "What is in this picture?"})
+        self.assertEqual(blocks[1]["type"], "image_url")
+        self.assertTrue(blocks[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        encoded = blocks[1]["image_url"]["url"].split(",", 1)[1]
+        self.assertEqual(base64.b64decode(encoded), fake_png(800, 600))
+
+    def test_anthropic_messages_use_base64_image_blocks(self):
+        wire = daemon.prepare_messages("anthropic", [{
+            "role": "user",
+            "content": "",
+            "attachments": [str(self.png)],
+        }])
+        blocks = wire[0]["content"]
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0]["type"], "image")
+        self.assertEqual(blocks[0]["source"]["type"], "base64")
+        self.assertEqual(blocks[0]["source"]["media_type"], "image/png")
+        self.assertEqual(
+            base64.b64decode(blocks[0]["source"]["data"]), fake_png(800, 600)
+        )
+
+    def test_history_without_attachments_stays_plain_strings(self):
+        wire = daemon.prepare_messages("openai", [
+            {"role": "user", "content": "hello"},
+            {"role": "assistant", "content": "hi"},
+        ])
+        self.assertEqual(wire, [
+            {"role": "user", "content": "hello"},
+            {"role": "assistant", "content": "hi"},
+        ])
+
+    def test_rejected_files_report_attachment_error(self):
+        text = pathlib.Path(self.tmp.name) / "notes.txt"
+        text.write_text("not an image")
+        with self.assertRaises(ValueError) as ctx:
+            daemon.prepare_messages("openai", [{
+                "role": "user",
+                "content": "look",
+                "attachments": [str(text)],
+            }])
+        self.assertIn("Cannot attach", str(ctx.exception))
+        with self.assertRaises(ValueError):
+            daemon.prepare_messages("openai", [{
+                "role": "user",
+                "content": "look",
+                "attachments": [str(pathlib.Path(self.tmp.name) / "missing.png")],
+            }])
+
+
+class ReasoningTests(unittest.TestCase):
+    def test_openai_reasoning_fields_and_think_tags(self):
+        response = {
+            "choices": [{
+                "message": {
+                    "content": "Final answer",
+                    "reasoning_content": "Checked the file.",
+                    "reasoning": "Checked the file.",  # duplicate is merged
+                    "reasoning_details": [{"text": "Considered options."}],
+                }
+            }]
+        }
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            text, calls, thinking, blocks = daemon.openai_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(text, "Final answer")
+        self.assertEqual(calls, [])
+        self.assertEqual(blocks, {
+            "reasoning_content": "Checked the file.",
+            "reasoning_details": [{"text": "Considered options."}],
+        })
+        self.assertIn("Checked the file.", thinking)
+        self.assertIn("Considered options.", thinking)
+        self.assertEqual(thinking.count("Checked the file."), 1)
+
+        response = {"choices": [{"message": {
+            "content": None,
+            "reasoning_content": "Need the file first.",
+            "tool_calls": [{
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": "read_file",
+                             "arguments": "{\"path\": \"/tmp/a\"}"},
+            }],
+        }}]}
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            _text, calls, thinking, blocks = daemon.openai_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(thinking, "Need the file first.")
+        self.assertEqual(blocks, {"reasoning_content": "Need the file first."})
+        messages = []
+        daemon.append_assistant("openai", messages, "", calls, blocks)
+        self.assertEqual(messages[0]["reasoning_content"], "Need the file first.")
+        self.assertNotIn("reasoning_details", messages[0])
+        self.assertEqual(messages[0]["tool_calls"][0]["id"], "call_1")
+
+        response = {"choices": [{"message": {
+            "content": "<think>Plan first</think>\nVisible answer"
+        }}]}
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            text, _calls, thinking, _blocks = daemon.openai_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(text, "Visible answer")
+        self.assertEqual(thinking, "Plan first")
+
+        response = {"choices": [{"message": {
+            "content": "Visible", "reasoning_details": [{"text": "Detail A"}]
+        }}]}
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            _text, _calls, thinking, _blocks = daemon.openai_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(thinking, "Detail A")
+
+    def test_openai_content_parts_extract_reasoning(self):
+        response = {"choices": [{"message": {"content": [
+            {"type": "reasoning", "text": "Think part"},
+            {"type": "text", "text": "Visible part"},
+        ]}}]}
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            text, _calls, thinking, _blocks = daemon.openai_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(text, "Visible part")
+        self.assertEqual(thinking, "Think part")
+
+    def test_anthropic_thinking_blocks_are_reported_and_preserved(self):
+        response = {"content": [
+            {"type": "thinking", "thinking": "Let me inspect the file.",
+             "signature": "sig-123"},
+            {"type": "text", "text": "I will read it."},
+            {"type": "tool_use", "id": "call_1", "name": "read_file",
+             "input": {"path": "/tmp/a"}},
+        ]}
+        with mock.patch.object(daemon, "http_json", return_value=response):
+            text, calls, thinking, blocks = daemon.anthropic_agent_turn(
+                {"baseUrl": "https://example.test/v1", "model": "m"},
+                [], "", {},
+            )
+        self.assertEqual(text, "I will read it.")
+        self.assertEqual(calls[0]["name"], "read_file")
+        self.assertEqual(thinking, "Let me inspect the file.")
+        self.assertEqual(blocks[0]["signature"], "sig-123")
+
+        messages = []
+        daemon.append_assistant("anthropic", messages, text, calls, blocks)
+        assistant_blocks = messages[0]["content"]
+        self.assertEqual(assistant_blocks[0]["type"], "thinking")
+        self.assertEqual(assistant_blocks[0]["signature"], "sig-123")
+        self.assertEqual(assistant_blocks[2]["type"], "tool_use")
+
+    def test_thinking_stream_events_reassemble(self):
+        events = []
+        original_send = daemon.send
+        original_sleep = daemon.time.sleep
+        daemon.send = lambda obj: events.append(obj) or True
+        daemon.time.sleep = lambda _seconds: None
+        try:
+            self.assertTrue(daemon.send_thinking_stream("r1", "step one\nstep two"))
+        finally:
+            daemon.send = original_send
+            daemon.time.sleep = original_sleep
+        self.assertTrue(events)
+        self.assertTrue(all(e["type"] == "thinking" and e["id"] == "r1" for e in events))
+        self.assertEqual("".join(e["text"] for e in events), "step one\nstep two")
+
+
+class InputToolTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.original_ydotool = daemon._ydotool
+        self.original_sleep = daemon.time.sleep
+        self.original_cursor = daemon._cursor_position
+
+        def fake_ydotool(args, timeout=10, input_text=None):
+            self.calls.append((list(args), input_text))
+            return True, ""
+
+        daemon._ydotool = fake_ydotool
+        daemon.time.sleep = lambda _seconds: None
+
+    def tearDown(self):
+        daemon._ydotool = self.original_ydotool
+        daemon.time.sleep = self.original_sleep
+        daemon._cursor_position = self.original_cursor
+
+    def test_keyboard_key_combo_and_actions(self):
+        ok, output = daemon.tool_keyboard_key({"keys": "ctrl+shift+t"})
+        self.assertTrue(ok)
+        self.assertIn("ctrl+shift+t", output)
+        args, input_text = self.calls[-1]
+        self.assertEqual(args, [
+            "key", "-d", "18",
+            "29:1", "42:1", "20:1", "20:0", "42:0", "29:0",
+        ])
+        self.assertIsNone(input_text)
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "A"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0],
+                         ["key", "-d", "18", "42:1", "30:1", "30:0", "42:0"])
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "shift+a"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0],
+                         ["key", "-d", "18", "42:1", "30:1", "30:0", "42:0"])
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "?"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0],
+                         ["key", "-d", "18", "42:1", "53:1", "53:0", "42:0"])
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "ctrl+plus"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0],
+                         ["key", "-d", "18", "29:1", "42:1", "13:1", "13:0", "42:0", "29:0"])
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "enter", "action": "down"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0], ["key", "-d", "18", "28:1"])
+
+        ok, _ = daemon.tool_keyboard_key({"keys": "ctrl+c", "action": "up"})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[-1][0], ["key", "-d", "18", "46:0", "29:0"])
+
+        ok, output = daemon.tool_keyboard_key({"keys": "tab", "repeat": 2})
+        self.assertTrue(ok)
+        self.assertIn("×2", output)
+        self.assertEqual(self.calls[-1][0].count("15:1"), 2)
+
+        before = len(self.calls)
+        ok, output = daemon.tool_keyboard_key({"keys": "not-a-key"})
+        self.assertFalse(ok)
+        self.assertIn("unknown key name", output)
+        self.assertEqual(len(self.calls), before)
+
+    def test_keyboard_type_uses_stdin_file_mode(self):
+        ok, output = daemon.tool_keyboard_type({"text": "hello - world"})
+        self.assertTrue(ok)
+        self.assertEqual(output, "Typed 13 characters.")
+        args, input_text = self.calls[-1]
+        self.assertEqual(args, ["type", "-d", "6", "-H", "6", "-f", "-"])
+        self.assertEqual(input_text, "hello - world")
+        ok, _ = daemon.tool_keyboard_type({"text": ""})
+        self.assertFalse(ok)
+
+    def test_mouse_drag_press_move_release(self):
+        daemon._cursor_position = lambda: (10, 20)
+        ok, output = daemon.tool_mouse_drag({
+            "to_x": 30, "to_y": 40, "duration": 0.1,
+        })
+        self.assertTrue(ok)
+        self.assertIn("10,20", output)
+        args = [c[0] for c in self.calls]
+        self.assertEqual(args[0], ["click", "0x40"])
+        self.assertEqual(args[-1], ["click", "0x80"])
+        moves = [a for a in args if a[:2] == ["mousemove", "--absolute"]]
+        self.assertEqual(len(moves), 2)
+        self.assertIn("30", moves[-1])
+        self.assertIn("40", moves[-1])
+
+    def test_mouse_click_uses_expected_button_codes(self):
+        ok, _ = daemon.tool_mouse_click({"button": "right", "count": 2, "x": 5, "y": 6})
+        self.assertTrue(ok)
+        self.assertEqual(self.calls[0][0],
+                         ["mousemove", "--absolute", "-x", "5", "-y", "6"])
+        self.assertEqual(self.calls[1][0], ["click", "-r", "2", "-D", "60", "0xC1"])
+
+
+class AgentLoopPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.original = {
+            "http_json": daemon.http_json,
+            "run_tool": daemon.run_tool,
+            "send": daemon.send,
+            "sleep": daemon.time.sleep,
+            "await_approval": daemon.await_approval,
+        }
+        self.events = []
+        self.runs = []
+        self.approvals = []
+        daemon.send = lambda obj: self.events.append(obj) or True
+        daemon.time.sleep = lambda _seconds: None
+
+    def tearDown(self):
+        for name, value in self.original.items():
+            setattr(daemon, name, value)
+        daemon.clear_cancelled("policy-test")
+
+    def _provider_responses(self, tool_name, args):
+        tool_response = {"choices": [{"message": {
+            "content": "",
+            "tool_calls": [{
+                "id": "call_1",
+                "type": "function",
+                "function": {"name": tool_name, "arguments": json.dumps(args)},
+            }],
+        }}]}
+        final_response = {"choices": [{"message": {"content": "All done."}}]}
+        responses = [tool_response, final_response]
+        daemon.http_json = lambda *a, **k: responses.pop(0)
+
+    def _request(self, features=None, approvals=None):
+        return {
+            "type": "agent",
+            "id": "policy-test",
+            "enabled": True,
+            "kind": "openai",
+            "baseUrl": "https://example.test/v1",
+            "apiKey": "key",
+            "model": "m",
+            "messages": [{"role": "user", "content": "do it"}],
+            "features": features or {},
+            "approvals": approvals or {},
+        }
+
+    def _run_tool_fake(self, name, args):
+        self.runs.append((name, args))
+        return True, "ok", None
+
+    def _events(self, kind):
+        return [e for e in self.events if e.get("type") == kind]
+
+    def test_mouse_click_runs_without_approval_by_default(self):
+        self._provider_responses("mouse_click", {"x": 1, "y": 2})
+        daemon.run_tool = self._run_tool_fake
+
+        def forbidden(*_a, **_k):
+            raise AssertionError("input should not ask for approval by default")
+
+        daemon.await_approval = forbidden
+        daemon.handle_agent(self._request())
+        self.assertEqual(self.runs, [("mouse_click", {"x": 1, "y": 2})])
+        self.assertEqual(self._events("approval"), [])
+        tools = self._events("tool")
+        self.assertTrue(tools[0]["pending"])
+        self.assertTrue(tools[-1]["ok"])
+        self.assertEqual(self._events("done")[-1]["text"], "All done.")
+
+    def test_input_approval_switch_denies_when_user_declines(self):
+        self._provider_responses("keyboard_type", {"text": "hi"})
+
+        def decline(request_id, call_id, name, args):
+            self.approvals.append((call_id, name))
+            return False
+
+        daemon.await_approval = decline
+        daemon.run_tool = self._run_tool_fake
+        daemon.handle_agent(self._request(approvals={"input": True}))
+        self.assertEqual(self.approvals, [("call_1", "keyboard_type")])
+        self.assertEqual(self.runs, [])
+        denied = [e for e in self._events("tool") if e.get("denied")]
+        self.assertEqual(len(denied), 1)
+        self.assertFalse(denied[0]["ok"])
+
+    def test_command_approval_defaults_on_and_can_be_turned_off(self):
+        self._provider_responses("run_command", {"command": "echo hi"})
+
+        def decline(request_id, call_id, name, args):
+            self.approvals.append((call_id, name))
+            return False
+
+        daemon.await_approval = decline
+        daemon.run_tool = self._run_tool_fake
+        daemon.handle_agent(self._request())
+        self.assertEqual(self.approvals, [("call_1", "run_command")])
+        self.assertEqual(self.runs, [])
+
+        self.events.clear()
+        self.approvals.clear()
+        self._provider_responses("run_command", {"command": "echo hi"})
+        daemon.handle_agent(self._request(approvals={"commands": False}))
+        self.assertEqual(self.approvals, [])
+        self.assertEqual(self.runs[0][0], "run_command")
+
+    def test_disabled_input_feature_refuses_even_without_approval(self):
+        self._provider_responses("keyboard_key", {"keys": "enter"})
+        daemon.run_tool = self._run_tool_fake
+        daemon.await_approval = self._run_tool_fake  # should never be reached
+        daemon.handle_agent(self._request(features={"mouse": False}))
+        self.assertEqual(self.runs, [])
+        tool = self._events("tool")[-1]
+        self.assertFalse(tool["ok"])
+        self.assertIn("turned off", tool["output"])
 
 
 if __name__ == "__main__":

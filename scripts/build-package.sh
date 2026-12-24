@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build the Hexin pacman package from this monorepo.
 #
-#   ./scripts/build-package.sh            # build only
-#   PKGREL=2 ./scripts/build-package.sh   # override pkgrel
+#   ./scripts/build-package.sh            # build using PKGBUILD pkgrel
+#   PKGREL=3 ./scripts/build-package.sh   # override pkgrel
 #
 # The result is written to hexin-bin/hexin-build/.
 set -euo pipefail
@@ -10,7 +10,8 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$ROOT/hexin-bin/hexin-build"
 VERSION="$(tr -d '[:space:]' <"$ROOT/VERSION")"
-REL="${PKGREL:-1}"
+REL="${PKGREL:-$(sed -n 's/^pkgrel=//p' "$BUILD/PKGBUILD" | head -n1)}"
+REL="${REL:-1}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/hexin-pkg.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 

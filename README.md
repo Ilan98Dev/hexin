@@ -135,6 +135,13 @@ The package installs:
 - `/usr/share/sddm/themes/hexin`
 - `/usr/share/plymouth/themes/hexin`
 
+`hexin materialize` only writes `~/.config` and `~/.local/bin`. The locally
+customisable system theme files—the recolourable Plymouth sprites and SDDM's
+`theme.conf` / `background.jpg` under `/usr/share/sddm/themes/hexin`—are listed
+in the package's `backup=()` array, so local palette/wallpaper changes survive
+package upgrades (modified files are kept and new defaults arrive as
+`.pacnew`).
+
 To publish the built package to the `[hexin]` repository:
 
 ```bash
@@ -165,7 +172,8 @@ Server = https://raw.githubusercontent.com/Ilan98Dev/hexin-bin/repo/$arch
 Live shell (inside Hyprland):
 
 ```bash
-hexin shell run            # or: hexin shell run --daemon
+hexin shell run            # detached; logs to ~/.local/state/hexin/shell.log
+hexin shell run --foreground  # keep it attached to this terminal
 hexin shell status
 hexin shell reload         # same as SUPER+Shift+B
 qmllint path/to/Changed.qml

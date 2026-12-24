@@ -45,6 +45,11 @@ Item {
     readonly property string toolName: message.toolName || ""
     readonly property var toolArgs: message.toolArgs || ({})
     readonly property string content: message.content || ""
+    readonly property string thinking: message.thinking || ""
+    readonly property var attachments: Array.isArray(message.attachments)
+        ? message.attachments.filter(p => typeof p === "string" && p.length)
+        : []
+    property bool thinkingExpanded: true
     readonly property string output: message.output || ""
     readonly property string imagePath: message.imagePath || ""
     readonly property string title: message.title || ""
@@ -71,6 +76,12 @@ Item {
             return "Mouse click";
         case "mouse_scroll":
             return "Mouse scroll";
+        case "mouse_drag":
+            return "Mouse drag";
+        case "keyboard_type":
+            return "Type text";
+        case "keyboard_key":
+            return "Press keys";
         case "create_project":
             return "Create project";
         case "write_file":
@@ -116,6 +127,21 @@ Item {
         }
         case "mouse_scroll":
             return "Direction: " + (a.direction || "down") + " ×" + (a.amount || 3);
+        case "mouse_drag": {
+            const from = (a.from_x !== undefined && a.from_y !== undefined)
+                ? a.from_x + ", " + a.from_y
+                : "current pointer";
+            return "From: " + from + "\nTo: " + (a.to_x !== undefined ? a.to_x : "?") + ", " + (a.to_y !== undefined ? a.to_y : "?")
+                + "\nButton: " + (a.button || "left");
+        }
+        case "keyboard_type":
+            return truncate(a.text || "", 300);
+        case "keyboard_key": {
+            const keys = a.keys || a.key || "";
+            const action = a.action ? "\nAction: " + a.action : "";
+            const repeat = (a.repeat && a.repeat > 1) ? " ×" + a.repeat : "";
+            return keys + action + repeat;
+        }
         case "write_file":
             return (a.path || "") + (a.content ? "\n\n" + truncate(a.content, 4000) : "");
         case "edit_file":
@@ -312,8 +338,14 @@ Item {
                 Layout.preferredWidth: {
                     if (root.isNote)
                         return root.maxWidth * 0.72;
-                    if (root.isUser)
-                        return Math.min(root.contentMax, Math.max(120, measure.implicitWidth + root.padH * 2 + 8));
+                    if (root.isUser) {
+                        const base = Math.max(120, measure.implicitWidth + root.padH * 2 + 8);
+                        if (root.attachments.length) {
+                            const row = Math.min(4, root.attachments.length) * 156 - 6 + root.padH * 2;
+                            return Math.min(root.contentMax, Math.max(base, row));
+                        }
+                        return Math.min(root.contentMax, base);
+                    }
                     if (root.isError && !root.isTool)
                         return Math.min(root.contentMax, Math.max(260, measure.implicitWidth + root.padH * 2));
                     return 0;
@@ -343,6 +375,128 @@ Item {
                         color: root.isUser ? Theme.onAccent : (root.isError ? Theme.red : Theme.accent)
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
+                    }
+
+                    // Attached images on a user message.
+                    Flow {
+                        id: attachFlow
+                        visible: root.isUser && root.attachments.length > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: visible ? attachFlow.childrenRect.height : 0
+                        spacing: 6
+
+                        Repeater {
+                            model: root.attachments
+
+                            delegate: Rectangle {
+                                required property string modelData
+
+                                width: 150
+                                height: 110
+                                radius: 8
+                                color: Qt.alpha("#000000", 0.16)
+                                border.width: 1
+                                border.color: Qt.alpha("#ffffff", 0.18)
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: 2
+                                    source: "file://" + modelData
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: false
+                                    smooth: true
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Qt.openUrlExternally("file://" + modelData)
+                                }
+                            }
+                        }
+                    }
+
+                    // Reasoning / thinking streamed by reasoning-capable models.
+                    Rectangle {
+                        visible: root.thinking.length > 0 && !root.isTool
+                        Layout.fillWidth: true
+                        implicitHeight: thinkCol.implicitHeight + 16
+                        radius: Theme.radiusSmall
+                        color: Qt.alpha(Theme.accent, 0.05)
+                        border.width: 1
+                        border.color: Theme.glassBorder
+
+                        ColumnLayout {
+                            id: thinkCol
+                            x: 8
+                            y: 8
+                            width: parent.width - 16
+                            spacing: 6
+
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: 20
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 6
+
+                                    Glyph {
+                                        text: Icons.star
+                                        color: Theme.accent
+                                        font.pixelSize: Theme.fontSmall - 1
+                                    }
+                                    Txt {
+                                        Layout.fillWidth: true
+                                        text: "Thinking"
+                                        color: Theme.accent
+                                        font.pixelSize: Theme.fontSmall
+                                        font.bold: true
+                                    }
+                                    Txt {
+                                        text: root.thinkingExpanded ? "Hide" : "Show"
+                                        color: Theme.subtext
+                                        font.pixelSize: Theme.fontSmall - 1
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.thinkingExpanded = !root.thinkingExpanded
+                                }
+                            }
+
+                            Flickable {
+                                id: thinkFlick
+                                visible: root.thinkingExpanded
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(thinkText.contentHeight, 220)
+                                contentWidth: width
+                                contentHeight: thinkText.contentHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+
+                                TextEdit {
+                                    id: thinkText
+                                    width: thinkFlick.width
+                                    text: root.thinking
+                                    textFormat: TextEdit.PlainText
+                                    readOnly: true
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.Wrap
+                                    color: Theme.subtext
+                                    selectionColor: Theme.accentSoft
+                                    selectedTextColor: Theme.text
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.fontSmall
+                                    cursorVisible: false
+                                }
+                            }
+                        }
                     }
 
                     Repeater {

@@ -31,10 +31,11 @@ Singleton {
     readonly property string inputFifo: "/tmp/hexinagent_user_input.fifo"
     readonly property string ipcFifo: "/tmp/hexinagent_ipc.fifo"
 
-    readonly property string defaultSystemPrompt: "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click and scroll with ydotool, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file, run_command and mouse_click are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Before clicking, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, and say what you are about to click; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks."
+    readonly property string defaultSystemPrompt: "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click, drag and scroll the mouse, type text and press keys, create projects, write and edit files, and run shell commands through tools. The user can also attach images to a message and you can see them. Read-only tools run immediately; whether an action shows an approval card depends on the user's Settings > HexinAgent approval switches, so never assume an action was approved or denied until a tool result says so. Before clicking or typing, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, focus the right window, and say what you are about to do; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks."
     // Older builds stored these exact prompts; migrate them so existing installs
     // get the tool behaviour without overwriting a custom prompt.
     readonly property var legacySystemPrompts: [
+        "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click and scroll with ydotool, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file, run_command and mouse_click are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Before clicking, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, and say what you are about to click; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, write and edit files, and run shell commands through tools. Read-only tools run immediately; write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, write and edit files, and run shell commands through tools. Read-only tools run immediately; write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use short paragraphs and markdown, with commands in fenced code blocks.",
@@ -53,6 +54,7 @@ Singleton {
     // feature map with every request, so turning a feature off here also
     // removes or refuses its tools instead of only hiding UI.
     readonly property bool enabled: Config.hexinAgent.enabled
+    readonly property bool neon: Config.hexinAgent.neon
     onEnabledChanged: {
         if (!enabled && busy)
             stop();
@@ -69,6 +71,14 @@ Singleton {
             web: Config.hexinAgent.web,
             screenshots: Config.hexinAgent.screenshots,
             mouse: Config.hexinAgent.mouse
+        })
+    // Which actions pause for an approval card. The daemon receives this map
+    // with every agent request; keyboard/mouse input defaults to no approval.
+    readonly property var approvals: ({
+            commands: Config.hexinAgent.approveCommands !== false,
+            files: Config.hexinAgent.approveFiles !== false,
+            projects: Config.hexinAgent.approveProjects !== false,
+            input: Config.hexinAgent.approveInput === true
         })
     readonly property string featureContext: {
         if (!enabled)
@@ -87,7 +97,7 @@ Singleton {
         if (!Config.hexinAgent.screenshots)
             off.push("taking screenshots");
         if (!Config.hexinAgent.mouse)
-            off.push("moving, clicking or scrolling the mouse");
+            off.push("controlling the keyboard and mouse");
         if (!off.length)
             return "";
         return "The user turned these features off in Settings > HexinAgent: " + off.join(", ") + ". Do not attempt them. If asked, explain that the feature is disabled and where to turn it back on.";
@@ -124,6 +134,9 @@ Singleton {
     // see it.
     property var postQueue: []
     property string postLine: ""
+    // Images picked in the composer and not sent yet. Files stay where they
+    // are; the daemon reads the path when the request is sent.
+    property var pendingAttachments: []
 
     readonly property int activeIndex: {
         for (let i = 0; i < conversations.length; i++) {
@@ -244,7 +257,35 @@ Singleton {
         view = "settings"
     }
 
+    function addPendingAttachments(paths) {
+        const list = Array.isArray(paths) ? paths : [paths]
+        const next = (pendingAttachments || []).slice()
+        for (let i = 0; i < list.length; i++) {
+            const p = String(list[i] || "").trim()
+            if (!p.length || next.indexOf(p) >= 0)
+                continue
+            if (next.length >= 8)
+                break
+            next.push(p)
+        }
+        pendingAttachments = next
+    }
+
+    function removePendingAttachment(index) {
+        const next = (pendingAttachments || []).slice()
+        if (index >= 0 && index < next.length) {
+            next.splice(index, 1)
+            pendingAttachments = next
+        }
+    }
+
+    function clearPendingAttachments() {
+        if ((pendingAttachments || []).length)
+            pendingAttachments = []
+    }
+
     function newChat() {
+        clearPendingAttachments()
         // Reuse an empty conversation instead of piling up "New chat" rows.
         if (activeConversation && (activeConversation.messages || []).length === 0) {
             view = "chat"
@@ -275,6 +316,7 @@ Singleton {
     }
 
     function selectChat(id) {
+        clearPendingAttachments()
         activeId = id
         view = "chat"
     }
@@ -375,7 +417,8 @@ Singleton {
 
     function sendMessage(text) {
         const body = (text || "").trim()
-        if (!body.length || busy || runningCommand || !enabled)
+        const attachments = (pendingAttachments || []).slice()
+        if ((!body.length && !attachments.length) || busy || runningCommand || !enabled)
             return
         if (activeIndex < 0)
             newChat()
@@ -384,9 +427,11 @@ Singleton {
         appendMessage(ci, {
             role: "user",
             content: body,
+            attachments: attachments,
             ts: Date.now()
         })
-        titleFromFirstMessage(ci, body)
+        pendingAttachments = []
+        titleFromFirstMessage(ci, body.length ? body : "Image")
 
         if (!modelReady) {
             appendMessage(ci, {
@@ -407,6 +452,7 @@ Singleton {
         appendMessage(ci, {
             role: "assistant",
             content: "",
+            thinking: "",
             ts: Date.now(),
             pending: true,
             requestId: rid
@@ -423,6 +469,7 @@ Singleton {
             id: rid,
             enabled: enabled,
             features: features,
+            approvals: approvals,
             provider: provider.id,
             kind: provider.kind || "openai",
             baseUrl: effectiveBaseUrl,
@@ -440,22 +487,30 @@ Singleton {
     // tool format itself.
     function buildHistory(msgs) {
         const out = []
-        function push(role, content) {
+        function push(role, content, attachments) {
             const text = (content || "").trim()
-            if (!text.length)
+            const imgs = Array.isArray(attachments)
+                ? attachments.filter(p => typeof p === "string" && p.length)
+                : []
+            if (!text.length && !imgs.length)
                 return
             const last = out.length ? out[out.length - 1] : null
-            if (last && last.role === role)
+            if (last && last.role === role && !imgs.length
+                    && !(last.attachments && last.attachments.length)) {
                 last.content += "\n\n" + text
-            else
-                out.push({ role: role, content: text })
+            } else {
+                const item = { role: role, content: text }
+                if (imgs.length)
+                    item.attachments = imgs
+                out.push(item)
+            }
         }
         for (let i = 0; i < (msgs || []).length; i++) {
             const m = msgs[i]
             if (m.pending || m.error)
                 continue
             if (m.role === "user")
-                push("user", m.content)
+                push("user", m.content, m.attachments)
             else if (m.role === "assistant") {
                 let text = m.content || ""
                 if (m.code)
@@ -984,6 +1039,20 @@ Singleton {
             return
         }
 
+        if (type === "thinking") {
+            const hit = findPending(obj.id)
+            if (hit) {
+                const cur = conversations[hit.ci].messages[hit.mi]
+                const piece = String(obj.text || "")
+                if (piece.length) {
+                    updateMessage(hit.ci, hit.mi, {
+                        thinking: (cur.thinking || "") + piece
+                    })
+                }
+            }
+            return
+        }
+
         if (type === "chat" || type === "done") {
             if (obj.id === testRequestId) {
                 testRunning = false
@@ -1178,6 +1247,11 @@ Singleton {
             inputSecret: false,
             denied: m.denied === true,
             ok: m.ok !== false,
+            thinking: m.thinking || "",
+            attachments: Array.isArray(m.attachments)
+                ? m.attachments.filter(p => typeof p === "string" && p.length)
+                : [],
+            imagePath: m.imagePath || "",
             ts: m.ts || Date.now(),
             error: m.error === true || interrupted
         }

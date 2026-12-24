@@ -1139,7 +1139,7 @@ fn check_shell_running() -> Finding {
             if shell_running() {
                 Finding::ok("Hexin shell is running")
             } else {
-                Finding::warn("Hexin shell is not running (`hexin shell run --daemon`)")
+                Finding::warn("Hexin shell is not running (`hexin shell run`)")
             }
         }
         Ok(_) => Finding::warn("`qs list` failed; cannot check the shell"),

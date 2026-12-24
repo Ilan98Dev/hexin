@@ -35,6 +35,14 @@ The greeter reads that file at login, so no session restart is needed.
 - The in-session lock screen (idle timeout or the lock shortcut) already follows
   Wallpaper and Appearance on its own; this page only configures SDDM.
 
+Applied settings are kept across upgrades: the `hexin` package marks
+`theme.conf` and `background.jpg` in `/usr/share/sddm/themes/hexin` as package
+backup files, so `pacman -Syu` keeps modified copies (and writes the new
+defaults as `.pacnew`) instead of resetting the greeter to the stock Hexin
+palette. `hexin materialize` never writes to `/usr/share`, and
+`./scripts/install-sddm.sh` keeps existing modified files unless called with
+`--force`.
+
 The helper is installed as `/usr/share/hexin/bin/hexin-sddm-theme` (or
 `~/.local/bin/hexin-sddm-theme` for the source checkout) and can also be run by
 hand:
@@ -54,7 +62,8 @@ sudo hexin-sddm-theme --theme-dir /usr/share/sddm/themes/hexin \
 From the monorepo root, the helper copies the theme and selects it:
 
 ```sh
-./scripts/install-sddm.sh
+./scripts/install-sddm.sh            # keeps modified theme files
+./scripts/install-sddm.sh --force    # restore the shipped theme files
 ```
 
 Or do it by hand:
