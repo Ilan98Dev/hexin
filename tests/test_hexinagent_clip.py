@@ -8,6 +8,7 @@ import os
 import pathlib
 import stat
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -127,7 +128,13 @@ class ClipboardHelperTests(unittest.TestCase):
                 picked.unlink()
                 self.assertEqual(saved.read_bytes(), PNG)
 
-    def test_cleanup_removes_unused_copies_but_keeps_referenced_and_user_files(self):
+    def _age(self, path, seconds=120):
+        stamp = 1_000_000_000.0
+        os.utime(path, (stamp, stamp))
+        # Also test against a concrete "now" far after the stamp when needed.
+        return stamp
+
+    def test_cleanup_removes_stale_unused_copies_but_keeps_referenced_and_user_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = pathlib.Path(tmp) / "state"
             outside = pathlib.Path(tmp) / "original.png"
@@ -135,11 +142,76 @@ class ClipboardHelperTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
                 keep = pathlib.Path(clip._save_bytes("png", PNG))
                 drop = pathlib.Path(clip._save_bytes("png", PNG))
+                self._age(keep)
+                self._age(drop)
                 removed = clip.cleanup_unused([str(keep), str(outside)])
                 self.assertEqual(removed, [str(drop)])
                 self.assertTrue(keep.exists())
                 self.assertTrue(outside.exists())
                 self.assertFalse(drop.exists())
+
+    def test_cleanup_skips_fresh_unreferenced_copies_within_grace_window(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "state"
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
+                fresh = pathlib.Path(clip._save_bytes("png", PNG))
+                # A standalone cleanup running right after a paste/import must
+                # not remove the path the composer has not received yet.
+                self.assertEqual(clip.cleanup_unused([]), [])
+                self.assertTrue(fresh.exists())
+
+                # Once the file is older than the grace window it is removed.
+                stamp = time.time() - clip.CLEANUP_GRACE_SECONDS - 30
+                os.utime(fresh, (stamp, stamp))
+                self.assertEqual(clip.cleanup_unused([]), [str(fresh)])
+                self.assertFalse(fresh.exists())
+
+    def test_cleanup_grace_window_is_configurable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "state"
+            with mock.patch.dict(os.environ, {
+                "XDG_STATE_HOME": str(state),
+                "HEXINAGENT_CLEANUP_GRACE_SECONDS": "0",
+            }):
+                fresh = pathlib.Path(clip._save_bytes("png", PNG))
+                self.assertEqual(clip.cleanup_unused([]), [str(fresh)])
+                self.assertFalse(fresh.exists())
+
+    def test_cleanup_skips_when_in_progress_marker_or_lock_is_active(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "state"
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
+                stale = pathlib.Path(clip._save_bytes("png", PNG))
+                self._age(stale)
+                folder = stale.parent
+
+                marker = folder / ".in-progress"
+                marker.write_text("import\n")
+                self.assertEqual(clip.cleanup_unused([], now=1_100_000_000.0), [])
+                self.assertTrue(stale.exists())
+                marker.unlink()
+
+                # An active writer holding the shared lock also blocks cleanup.
+                lock_file = folder / clip.LOCK_NAME
+                fd = os.open(str(lock_file), os.O_RDWR | os.O_CREAT, 0o600)
+                held = False
+                try:
+                    if clip.fcntl is not None:
+                        clip.fcntl.flock(fd, clip.fcntl.LOCK_SH)
+                        held = True
+                        self.assertEqual(
+                            clip.cleanup_unused([], now=1_100_000_000.0), []
+                        )
+                        self.assertTrue(stale.exists())
+                finally:
+                    if held:
+                        clip.fcntl.flock(fd, clip.fcntl.LOCK_UN)
+                    os.close(fd)
+
+                self.assertEqual(
+                    clip.cleanup_unused([], now=1_100_000_000.0), [str(stale)]
+                )
+                self.assertFalse(stale.exists())
 
     def test_cleanup_cli_reads_referenced_paths_from_stdin(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -147,6 +219,8 @@ class ClipboardHelperTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
                 keep = clip._save_bytes("png", PNG)
                 drop = clip._save_bytes("png", PNG)
+                stamp = time.time() - clip.CLEANUP_GRACE_SECONDS - 30
+                os.utime(drop, (stamp, stamp))
                 out = io.StringIO()
                 err = io.StringIO()
                 with mock.patch.object(clip.sys, "stdin", io.StringIO('["%s"]\n' % keep)):
@@ -155,6 +229,19 @@ class ClipboardHelperTests(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertTrue(pathlib.Path(keep).exists())
                 self.assertFalse(pathlib.Path(drop).exists())
+
+    def test_cleanup_cli_skips_fresh_unreferenced_copies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = pathlib.Path(tmp) / "state"
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
+                fresh = clip._save_bytes("png", PNG)
+                out = io.StringIO()
+                err = io.StringIO()
+                with mock.patch.object(clip.sys, "stdin", io.StringIO("[]\n")):
+                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                        code = clip.main(["--cleanup"])
+                self.assertEqual(code, 0)
+                self.assertTrue(pathlib.Path(fresh).exists())
 
     def test_missing_wl_paste_returns_missing_code(self):
         def fake_wl(*args, timeout=15):
