@@ -127,6 +127,11 @@ Singleton {
     property bool streaming: false
     property bool runningCommand: false
     property bool historyLoaded: false
+    // Cleanup of saved images is only safe once a readable history file has
+    // been parsed. A missing, unreadable or corrupt file must not turn every
+    // attachment into garbage.
+    property bool historyTrusted: false
+    property bool historyWritable: false
     // The request id of the agent loop currently running, so Stop can cancel
     // the daemon thread (including a pending approval wait).
     property string activeRequestId: ""
@@ -142,6 +147,11 @@ Singleton {
     property var pendingAttachments: []
     property var attachmentCleanupRefs: []
     property bool attachmentCleanupQueued: false
+    // Active clipboard/import helpers. Cleanup must wait until their output
+    // paths are in pendingAttachments, otherwise a just-copied clip-* file can
+    // be deleted before the composer learns its path.
+    property int attachmentOpsActive: 0
+    readonly property bool attachmentCleanupRunning: attachmentCleanup.running
 
     readonly property int activeIndex: {
         for (let i = 0; i < conversations.length; i++) {
@@ -350,16 +360,30 @@ Singleton {
         return refs
     }
 
+    function beginAttachmentOperation() {
+        attachmentOpsActive += 1
+    }
+
+    function endAttachmentOperation() {
+        if (attachmentOpsActive > 0)
+            attachmentOpsActive -= 1
+        if (attachmentOpsActive === 0 && attachmentCleanupQueued
+                && !attachmentCleanup.running)
+            runAttachmentCleanup()
+    }
+
     function scheduleAttachmentCleanup() {
-        if (!historyLoaded)
+        if (!historyLoaded || !historyTrusted)
             return
         attachmentCleanupQueued = true
-        if (!attachmentCleanup.running)
+        if (!attachmentCleanup.running && attachmentOpsActive === 0)
             runAttachmentCleanup()
     }
 
     function runAttachmentCleanup() {
-        if (attachmentCleanup.running)
+        if (!historyLoaded || !historyTrusted)
+            return
+        if (attachmentCleanup.running || attachmentOpsActive > 0)
             return
         attachmentCleanupQueued = false
         attachmentCleanupRefs = referencedAttachmentPaths()
@@ -1350,7 +1374,7 @@ Singleton {
     // ───────────── persistence ─────────────
 
     function scheduleHistorySave() {
-        if (!historyLoaded)
+        if (!historyLoaded || !historyWritable)
             return
         saveHistoryTimer.restart()
     }
@@ -1362,27 +1386,62 @@ Singleton {
     }
 
     function loadHistory(json) {
+        let trusted = false
+        let loaded = []
+        let loadedActive = ""
         try {
             const data = JSON.parse(json)
+            if (!data || typeof data !== "object" || !Array.isArray(data.conversations))
+                throw new Error("history has no conversations list")
             const list = data.conversations
-            if (Array.isArray(list) && list.length) {
-                conversations = list.map(c => ({
-                    id: c.id || ("c" + Math.random().toString(36).slice(2, 8)),
-                    title: c.title || "New chat",
-                    created: c.created || Date.now(),
-                    updated: c.updated || Date.now(),
-                    messages: Array.isArray(c.messages)
-                        ? c.messages.filter(m => !(m.pending && m.role === "assistant")).map(cleanMessage)
-                        : []
-                }))
-                const wanted = data.activeId
-                activeId = conversations.some(c => c.id === wanted) ? wanted : conversations[0].id
+            for (let i = 0; i < list.length; i++) {
+                const c = list[i]
+                if (!c || typeof c !== "object")
+                    throw new Error("history contains an invalid conversation")
+                if (c.messages !== undefined && !Array.isArray(c.messages))
+                    throw new Error("history conversation has invalid messages")
             }
-        } catch (e) {}
+            loaded = list.map(c => ({
+                id: c.id || ("c" + Math.random().toString(36).slice(2, 8)),
+                title: c.title || "New chat",
+                created: c.created || Date.now(),
+                updated: c.updated || Date.now(),
+                messages: Array.isArray(c.messages)
+                    ? c.messages.filter(m => m && !(m.pending && m.role === "assistant")).map(cleanMessage)
+                    : []
+            }))
+            if (loaded.length) {
+                const wanted = data.activeId
+                loadedActive = loaded.some(c => c.id === wanted) ? wanted : loaded[0].id
+            }
+            trusted = true
+        } catch (e) {
+            console.warn("[HexinAgent] could not read chat history:", e)
+        }
+        if (trusted) {
+            conversations = loaded
+            activeId = loadedActive
+        }
         historyLoaded = true
+        historyTrusted = trusted
+        historyWritable = trusted
         if (conversations.length === 0)
             newChat()
-        scheduleAttachmentCleanup()
+        if (historyTrusted)
+            scheduleAttachmentCleanup()
+    }
+
+    function loadHistoryFailed(error) {
+        historyLoaded = true
+        historyTrusted = false
+        // A brand-new install has no history file yet, so new conversations
+        // can still be saved. Any other failure keeps the existing file and
+        // its attachment references untouched.
+        historyWritable = error === FileViewError.FileNotFound
+        if (!historyWritable)
+            console.warn("[HexinAgent] could not load chat history; keeping saved attachments:", error)
+        if (conversations.length === 0)
+            newChat()
     }
 
     function cleanPlanSteps(steps) {
@@ -1456,6 +1515,8 @@ Singleton {
     }
 
     function saveHistory() {
+        if (!historyLoaded || !historyWritable)
+            return
         historyFile.setText(JSON.stringify({
             version: 1,
             activeId: activeId,
@@ -1646,7 +1707,7 @@ Singleton {
         blockLoading: true
         printErrors: false
         onLoaded: root.loadHistory(text())
-        onLoadFailed: root.loadHistory("")
+        onLoadFailed: error => root.loadHistoryFailed(error)
         onSaved: Quickshell.execDetached(["chmod", "600", root.historyPath])
         onSaveFailed: error => console.warn("[HexinAgent] history save failed:", error)
     }

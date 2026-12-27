@@ -63,7 +63,9 @@ Item {
     property string clipboardOut: ""
     property string clipboardErr: ""
     property var importQueue: []
+    property var importPaths: []
     property string importErr: ""
+    property bool pasteQueued: false
 
     function pickImages() {
         if (imagePicker.running)
@@ -85,33 +87,49 @@ Item {
             composer.pasteText()
             return
         }
+        // Never write a new clip-* file while cleanup is scanning the folder;
+        // resume as soon as the cleanup process exits.
+        if (HexinAgent.attachmentCleanupRunning) {
+            pasteQueued = true
+            return
+        }
+        startClipboardPaste()
+    }
+
+    function startClipboardPaste() {
+        if (clipboardPaste.running || HexinAgent.attachmentCleanupRunning)
+            return
+        pasteQueued = false
         clipboardOut = ""
         clipboardErr = ""
+        HexinAgent.beginAttachmentOperation()
         clipboardPaste.running = true
     }
 
     function finishClipboardPaste(code) {
-        if (code === 0) {
-            const path = clipboardOut.trim()
-            if (path.length) {
-                const before = (HexinAgent.pendingAttachments || []).length
-                HexinAgent.addPendingAttachments([path])
-                if ((HexinAgent.pendingAttachments || []).length === before && before >= 8)
-                    Notifs.notify("Image limit reached", "A message can carry up to 8 images.", "dialog-information")
+        try {
+            if (code === 0) {
+                const path = clipboardOut.trim()
+                if (path.length) {
+                    const before = (HexinAgent.pendingAttachments || []).length
+                    HexinAgent.addPendingAttachments([path])
+                    if ((HexinAgent.pendingAttachments || []).length === before && before >= 8)
+                        Notifs.notify("Image limit reached", "A message can carry up to 8 images.", "dialog-information")
+                }
+            } else if (code === 3) {
+                composer.pasteText()
+            } else if (code === 4) {
+                composer.pasteText()
+                Notifs.notify("Image paste needs wl-clipboard", "Install wl-clipboard so HexinAgent can read images from the clipboard.", "dialog-information")
+            } else {
+                const detail = clipboardErr.trim()
+                Notifs.notify("Could not paste image", detail.length ? detail : "The clipboard image could not be read.", "dialog-information")
             }
-            return
+        } finally {
+            // The output path (or failure) has been handled. Only now may a
+            // queued cleanup run again.
+            HexinAgent.endAttachmentOperation()
         }
-        if (code === 3) {
-            composer.pasteText()
-            return
-        }
-        if (code === 4) {
-            composer.pasteText()
-            Notifs.notify("Image paste needs wl-clipboard", "Install wl-clipboard so HexinAgent can read images from the clipboard.", "dialog-information")
-            return
-        }
-        const detail = clipboardErr.trim()
-        Notifs.notify("Could not paste image", detail.length ? detail : "The clipboard image could not be read.", "dialog-information")
     }
 
     function importPickedImages(paths) {
@@ -122,23 +140,42 @@ Item {
     }
 
     function runImageImport() {
-        if (imageImport.running || !importQueue.length)
+        if (imageImport.running || !importQueue.length || HexinAgent.attachmentCleanupRunning)
             return
         const batch = importQueue
         importQueue = []
+        importPaths = []
         importErr = ""
         imageImport.command = ["python3", HexinAgent.clipScript, "--import"].concat(batch)
+        HexinAgent.beginAttachmentOperation()
         imageImport.running = true
     }
 
     function finishImageImport(code) {
-        if (code !== 0) {
-            const detail = importErr.trim()
-            Notifs.notify("Could not attach image", detail.length ? detail : "The selected image could not be copied.", "dialog-information")
+        try {
+            const paths = importPaths || []
+            importPaths = []
+            if (paths.length)
+                HexinAgent.addPendingAttachments(paths)
+            if (code !== 0) {
+                const detail = importErr.trim()
+                Notifs.notify("Could not attach image", detail.length ? detail : "The selected image could not be copied.", "dialog-information")
+            }
+        } finally {
+            importErr = ""
+            HexinAgent.endAttachmentOperation()
         }
-        importErr = ""
         if (importQueue.length)
             Qt.callLater(root.runImageImport)
+    }
+
+    function resumeAttachmentWork() {
+        if (pasteQueued && !clipboardPaste.running
+                && !HexinAgent.attachmentCleanupRunning)
+            startClipboardPaste()
+        if (importQueue.length && !imageImport.running
+                && !HexinAgent.attachmentCleanupRunning)
+            runImageImport()
     }
 
     // Reads the clipboard through wl-paste; images become attachments and
@@ -194,11 +231,9 @@ Item {
         stdout: StdioCollector {
             waitForEnd: true
             onStreamFinished: {
-                const paths = text.split(/\r?\n/)
+                root.importPaths = text.split(/\r?\n/)
                     .map(p => p.trim())
                     .filter(p => p.length)
-                if (paths.length)
-                    HexinAgent.addPendingAttachments(paths)
             }
         }
         stderr: StdioCollector {
@@ -214,6 +249,10 @@ Item {
         target: HexinAgent
         function onMessagesChanged() {
             root.syncMessages();
+        }
+        function onAttachmentCleanupRunningChanged() {
+            if (!HexinAgent.attachmentCleanupRunning)
+                Qt.callLater(root.resumeAttachmentWork)
         }
     }
 
