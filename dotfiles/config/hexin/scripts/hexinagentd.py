@@ -24,21 +24,38 @@ Responses
   {"type": "input", "id", "callId", "name", "args", "prompt", "secret"}
   {"type": "tool", "id", "callId", "name", "args", "pending"?}
   {"type": "tool", "id", "callId", "name", "args", "output", "ok", "denied"?}
+  {"type": "plan", "id", "callId", "steps": [{"title", "status"}]}
   {"type": "run-result", "id", "command", "title", "output", "exitCode", "error"}
   {"type": "proposal", "title", "message", "code"}      (legacy path)
 
 The agent loop calls the provider with native tools. Read-only tools run at
-once; create_project/write_file/edit_file/run_command and mouse_click send an
-`approval` event and block until the UI answers with `approve` (or the request
-is stopped). Mouse moves and wheel scrolling run immediately, using ydotool and
-the logical monitor layout that the screenshot tool reports.
+once; the actions listed in APPROVAL_CATEGORIES send an `approval` event and
+block until the UI answers with `approve` (or the request is stopped) when the
+matching switch in the request's `approvals` map is on. Commands, file changes
+and project creation ask by default; keyboard and mouse input defaults to
+running without approval. Mouse moves and wheel scrolling always run
+immediately, using ydotool and the logical monitor layout that the screenshot
+tool reports.
 Coding projects live under ~/Projects/HexinAgent; run_command takes an optional
 `cwd` (a project name or absolute path) so builds and tests run there.
 
-Settings > HexinAgent policy arrives in each `agent` request as `enabled` and
-`features`. Disabled tools are removed from the model's tool list and refused
-if the model asks anyway; package commands are refused when package management
-is off.
+`update_plan` creates or replaces the visible step-by-step task list for the
+current request and streams it to the UI as a `plan` event. It is a UI/progress
+tool (no files or commands): the full list is sent each time, statuses are
+`pending`, `in_progress` or `completed`, and at most one step may be in progress
+at once so the agent works through complex tasks one step at a time.
+
+Settings > HexinAgent policy arrives in each `agent` request as `enabled`,
+`features` and `approvals`. Disabled tools are removed from the model's tool
+list and refused if the model asks anyway; package commands are refused when
+package management is off. The approvals map controls which action classes
+pause for an approval card (commands, files, projects, input).
+
+User messages may carry `attachments` (image paths picked in the composer).
+The daemon validates and encodes them as provider-native multimodal content
+(base64 image blocks for Anthropic, image_url data URLs for OpenAI-compatible
+endpoints). Reasoning fields returned by providers are streamed to the UI as
+`thinking` events.
 
 Commands run on a pseudo-terminal, so sudo and other interactive programs can
 prompt. When a command waits for input the daemon sends an `input` event and
@@ -90,11 +107,17 @@ REVIEW_COMMANDS = {"sudo", "pacman", "yay", "paru", "systemctl", "rm", "mkfs", "
 _send_lock = threading.Lock()
 _cancelled = set()
 _cancel_lock = threading.Lock()
+# Keys currently held down by keyboard_key(action="down") per request. They are
+# released when the matching up arrives or when the request ends, so a stop or
+# provider failure can never leave Ctrl/Shift/Alt stuck across the desktop.
+_held_keys = {}
+_held_keys_lock = threading.Lock()
 
 MAX_OUTPUT = 4000
 MAX_TOOL_OUTPUT = 12000
 MAX_READ_BYTES = 200000
-MAX_AGENT_STEPS = 24
+# Planned multi-step tasks need room for several tool turns per step.
+MAX_AGENT_STEPS = 48
 APPROVAL_TIMEOUT = 600
 INPUT_TIMEOUT = 600
 # How long the pty has to stay quiet before its tail is treated as a prompt.
@@ -162,9 +185,40 @@ def resolve_cwd(cwd):
         raise ValueError("working directory does not exist: %s" % path)
     return path
 
-# Tools that change the machine. The daemon asks the UI before running one and
-# waits for the user; read-only tools run immediately.
-APPROVAL_TOOLS = {"run_command", "write_file", "edit_file", "create_project", "mouse_click"}
+# Tools that change the machine. The category maps a tool to one switch in the
+# UI's `approvals` map; a category whose switch is on asks the UI and waits for
+# the user before the tool runs. Read-only tools are not listed and always run.
+APPROVAL_CATEGORIES = {
+    "run_command": "commands",
+    "write_file": "files",
+    "edit_file": "files",
+    "create_project": "projects",
+    "mouse_click": "input",
+    "mouse_drag": "input",
+    "keyboard_type": "input",
+    "keyboard_key": "input",
+}
+# Kept as a derived set for older callers/tests. The defaults below are what an
+# old UI build (which does not send `approvals`) gets. Input control is allowed
+# without an approval card by default; everything else that changes the
+# machine still asks first.
+APPROVAL_TOOLS = set(APPROVAL_CATEGORIES)
+DEFAULT_APPROVALS = {
+    "commands": True,
+    "files": True,
+    "projects": True,
+    "input": False,
+}
+
+
+def approval_required(name, approvals):
+    category = APPROVAL_CATEGORIES.get(name)
+    if not category:
+        return False
+    if not isinstance(approvals, dict):
+        approvals = {}
+    value = approvals.get(category, DEFAULT_APPROVALS.get(category, True))
+    return value is not False
 
 _approvals = {}
 _approval_lock = threading.Lock()
@@ -242,6 +296,9 @@ def is_cancelled(request_id):
 def mark_cancelled(request_id):
     with _cancel_lock:
         _cancelled.add(request_id)
+    # Release immediately so a stop while a provider call is still in flight
+    # does not leave a held key active for the whole HTTP timeout.
+    release_held_keys(request_id)
 
 
 def clear_cancelled(request_id):
@@ -406,8 +463,7 @@ def openai_chat(req):
     if not choices:
         raise RuntimeError("The provider returned no choices.")
     content = (choices[0].get("message") or {}).get("content")
-    if isinstance(content, list):
-        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    content, _thinking = _read_content(content)
     if not content:
         content = choices[0].get("text") or ""
     if not content:
@@ -443,7 +499,7 @@ def anthropic_chat(req):
 
     data = http_json(anthropic_url(base), headers, payload)
     blocks = data.get("content") or []
-    text = "".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+    text, _thinking = _read_content(blocks)
     if not text:
         raise RuntimeError("The provider returned an empty message.")
     return text
@@ -452,7 +508,10 @@ def anthropic_chat(req):
 def handle_chat(req):
     request_id = req.get("id") or ""
     try:
-        if req.get("kind") == "anthropic":
+        kind = "anthropic" if req.get("kind") == "anthropic" else "openai"
+        req = dict(req)
+        req["messages"] = prepare_messages(kind, req.get("messages") or [])
+        if kind == "anthropic":
             text = anthropic_chat(req)
         else:
             text = openai_chat(req)
@@ -498,7 +557,8 @@ def handle_run(req):
 # ───────────────────────────── tools ─────────────────────────────
 #
 # The agent calls these natively. Read-only tools run as soon as the model asks;
-# the entries in APPROVAL_TOOLS are held until the UI answers an approval card.
+# tools in APPROVAL_CATEGORIES ask for an approval card when their category's
+# switch is on in the request's approvals map.
 
 TOOL_SPECS = [
     {
@@ -561,8 +621,30 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "update_plan",
+        "description": "Create or update the visible task list for the current request. For complex or multi-step work, split the job into a short ordered list of concrete steps first, then work through them one by one. Always send the complete list on every update, mark the step you are working on as `in_progress`, and mark it `completed` as soon as it is done before moving to the next. At most one step may be `in_progress` at a time. Skip this tool for simple one-step requests.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "description": "The complete ordered task list, including already completed steps.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string", "description": "Short, concrete task description."},
+                            "status": {"type": "string", "enum": ["pending", "in_progress", "completed"], "description": "Task state: pending, in_progress or completed."},
+                        },
+                        "required": ["title", "status"],
+                    },
+                },
+            },
+            "required": ["steps"],
+        },
+    },
+    {
         "name": "screenshot",
-        "description": "Capture the screen and return it as an image you can see. Read-only and runs immediately. Captures the whole desktop by default; use `region` or `monitor` to narrow it. Use this when the user asks what is on screen, before clicking anything with the mouse tools, or when a visual check helps. The result includes the monitor layout in logical coordinates for mouse_move and mouse_click.",
+        "description": "Capture the screen and return it as an image you can see. Read-only and runs immediately. Captures the whole desktop by default; use `region` or `monitor` to narrow it. Use this when the user asks what is on screen, before clicking, dragging or typing with the keyboard/mouse tools, or when a visual check helps. The result includes the monitor layout in logical coordinates for the mouse tools.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -587,7 +669,7 @@ TOOL_SPECS = [
     },
     {
         "name": "mouse_click",
-        "description": "Click a mouse button, optionally moving the pointer to x,y first. This needs the user's approval. Take a screenshot first so you know exactly what is under the pointer, and explain what you are about to click.",
+        "description": "Click a mouse button, optionally moving the pointer to x,y first. Take a screenshot first so you know exactly what is under the pointer, and explain what you are about to click. Mouse input runs without approval by default; if the user turns on input approval in Settings > HexinAgent the call waits for an approval card.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -612,8 +694,48 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "mouse_drag",
+        "description": "Press a mouse button at a start position, drag to a target position and release. Use it to select text, move sliders, drag windows or select items. Take a screenshot first and explain what you are dragging. Runs without approval by default; waits for approval only if input approval is enabled in Settings > HexinAgent.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "from_x": {"type": "integer", "description": "Optional absolute start X. Omit from_x and from_y to drag from the current pointer position."},
+                "from_y": {"type": "integer", "description": "Optional absolute start Y."},
+                "to_x": {"type": "integer", "description": "Absolute target X coordinate."},
+                "to_y": {"type": "integer", "description": "Absolute target Y coordinate."},
+                "button": {"type": "string", "enum": ["left", "right", "middle"], "description": "Mouse button to hold. Defaults to left."},
+                "duration": {"type": "number", "description": "Seconds to spread the drag over, 0.05-3. Defaults to 0.35."},
+            },
+            "required": ["to_x", "to_y"],
+        },
+    },
+    {
+        "name": "keyboard_type",
+        "description": "Type literal text into the currently focused window. Use this for filling text fields, search boxes and editors; use keyboard_key for shortcuts and special keys. Focus the right window first (click it or ask the user). Runs without approval by default; waits for approval only if input approval is enabled in Settings > HexinAgent.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Exact text to type (newlines and spaces are sent as typed)."},
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "keyboard_key",
+        "description": "Press a key or key combination such as `enter`, `escape`, `tab`, `ctrl+c`, `ctrl+shift+t`, `alt+tab` or `super+shift+s`. Take a screenshot first if the target window might not be focused, and explain what you will press. Use action `down` / `up` to hold keys across another action (for example hold ctrl, click, then release ctrl). Runs without approval by default; waits for approval only if input approval is enabled in Settings > HexinAgent.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "keys": {"type": "string", "description": "Key name or `+`-joined combination, e.g. `enter`, `ctrl+c`, `super+shift+s`."},
+                "action": {"type": "string", "enum": ["tap", "down", "up"], "description": "tap presses and releases the keys (default); down holds them; up releases them."},
+                "repeat": {"type": "integer", "description": "For action tap, repeat the key press 1-20 times. Defaults to 1."},
+            },
+            "required": ["keys"],
+        },
+    },
+    {
         "name": "create_project",
-        "description": "Create a coding project directory under ~/Projects/HexinAgent/<name> and return its path. All coding projects you make must live there. Call this first, then add files with write_file and build/test with run_command using that path as `cwd`. This needs the user's approval.",
+        "description": "Create a coding project directory under ~/Projects/HexinAgent/<name> and return its path. All coding projects you make must live there. Call this first, then add files with write_file and build/test with run_command using that path as `cwd`. Whether this waits for an approval card depends on Settings > HexinAgent (it asks by default).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -624,7 +746,7 @@ TOOL_SPECS = [
     },
     {
         "name": "write_file",
-        "description": "Create or overwrite a file with the given content. Parent directories are created. This needs the user's approval.",
+        "description": "Create or overwrite a file with the given content. Parent directories are created. Whether this waits for an approval card depends on Settings > HexinAgent (it asks by default).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -636,7 +758,7 @@ TOOL_SPECS = [
     },
     {
         "name": "edit_file",
-        "description": "Replace one exact string in an existing file. old_string must occur exactly once. This needs the user's approval.",
+        "description": "Replace one exact string in an existing file. old_string must occur exactly once. Whether this waits for an approval card depends on Settings > HexinAgent (it asks by default).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -649,7 +771,7 @@ TOOL_SPECS = [
     },
     {
         "name": "run_command",
-        "description": "Run a shell command and return its combined stdout/stderr and exit code. This needs the user's approval. Control the shell with the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`); run `hexin --help` for usage. Hyprland actions use the Lua dispatchers, e.g. `hyprctl dispatch 'hl.dsp.focus({workspace = 3})'`; legacy words like `workspace 3` fail on Hyprland 0.57. To install packages, prefer the official repos: `sudo pacman -S --needed <pkg>`. Only if the package is not in the repos and is available on the AUR, use `yay -S --needed <pkg>`. For coding projects, pass `cwd` (a project name like `my-app` resolves under ~/Projects/HexinAgent) and run the project's real build/test command there.",
+        "description": "Run a shell command and return its combined stdout/stderr and exit code. Whether this waits for an approval card depends on Settings > HexinAgent (it asks by default). Control the shell with the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`); run `hexin --help` for usage. Hyprland actions use the Lua dispatchers, e.g. `hyprctl dispatch 'hl.dsp.focus({workspace = 3})'`; legacy words like `workspace 3` fail on Hyprland 0.57. To install packages, prefer the official repos: `sudo pacman -S --needed <pkg>`. Only if the package is not in the repos and is available on the AUR, use `yay -S --needed <pkg>`. For coding projects, pass `cwd` (a project name like `my-app` resolves under ~/Projects/HexinAgent) and run the project's real build/test command there.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -678,6 +800,9 @@ FEATURE_TOOLS = {
     "mouse_move": "mouse",
     "mouse_click": "mouse",
     "mouse_scroll": "mouse",
+    "mouse_drag": "mouse",
+    "keyboard_type": "mouse",
+    "keyboard_key": "mouse",
 }
 
 FEATURE_LABELS = {
@@ -687,7 +812,7 @@ FEATURE_LABELS = {
     "packages": "package management",
     "web": "web access",
     "screenshots": "screen capture",
-    "mouse": "mouse control",
+    "mouse": "keyboard and mouse control",
 }
 
 
@@ -1429,15 +1554,12 @@ def tool_fetch_url(args):
     return True, _clip("Fetched %s\n\n%s" % (url, text or "(empty page)"))
 
 
-def tool_web_search(args):
-    query = (args.get("query") or "").strip()
-    if not query:
-        return False, "query is required"
+# Search providers are tried in order. DuckDuckGo's HTML endpoint is clean
+# when it answers, but it increasingly serves a bot challenge (202 + CAPTCHA)
+# to desktop IPs; Seznam's web results need no key and fill in reliably.
+def _web_search_duckduckgo(query):
     url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote_plus(query)
-    try:
-        raw, _ = _http_get(url, timeout=25)
-    except Exception as exc:  # noqa: BLE001
-        return False, "Search failed: %s" % exc
+    raw, _ = _http_get(url, timeout=25)
     page = raw.decode("utf-8", "replace")
 
     snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', page, re.S)
@@ -1454,15 +1576,92 @@ def tool_web_search(args):
         qs = urllib.parse.parse_qs(parsed.query)
         if "uddg" in qs:
             href = qs["uddg"][0]
+        if not re.match(r"^https?://", href):
+            continue
         title = html_to_text(inner) or href
         snippet = ""
         if i < len(snippets):
             snippet = html_to_text(snippets[i])
-        results.append("%d. %s\n   %s\n   %s" % (len(results) + 1, title, href, snippet))
+        results.append((title, href, snippet))
 
-    if not results:
-        return True, "No results for %r (the search provider may be blocking requests)." % query
-    return True, _clip("Search: %s\n\n%s" % (query, "\n\n".join(results[:8])))
+    if results:
+        return results, None
+    if re.search(r"(?i)captcha|anomaly|bots use duckduckgo|challenge", page):
+        return [], "blocked by a bot challenge"
+    return [], "no results"
+
+
+def _web_search_seznam(query):
+    url = "https://search.seznam.cz/?q=" + urllib.parse.quote_plus(query)
+    raw, _ = _http_get(url, timeout=25)
+    page = raw.decode("utf-8", "replace")
+
+    headings = list(
+        re.finditer(r'<a\b([^>]*\bdata-e-a="heading"[^>]*)>(.*?)</a>', page, re.S)
+    )
+    results = []
+    for i, m in enumerate(headings):
+        hm = re.search(r'\bhref="([^"]*)"', m.group(1))
+        if not hm:
+            continue
+        href = html_module.unescape(hm.group(1))
+        if not re.match(r"^https?://", href):
+            continue
+        title = html_to_text(m.group(2)) or href
+        end = headings[i + 1].start() if i + 1 < len(headings) else min(len(page), m.end() + 8000)
+        segment = page[m.end():end]
+        sm = re.search(
+            r'<div[^>]*class="[^"]*\be69e8d\b[^"]*"[^>]*>(.*?)</div>', segment, re.S
+        )
+        snippet = html_to_text(sm.group(1)) if sm else ""
+        results.append((title, href, snippet))
+
+    if results:
+        return results, None
+    if re.search(r"(?i)captcha|ověřte|ověření|robot", page):
+        return [], "blocked by a bot challenge"
+    return [], "no results"
+
+
+def _format_web_results(query, results):
+    lines = []
+    for i, (title, url, snippet) in enumerate(results[:8], 1):
+        entry = "%d. %s\n   %s" % (i, title, url)
+        if snippet:
+            entry += "\n   " + snippet
+        lines.append(entry)
+    return _clip("Search: %s\n\n%s" % (query, "\n\n".join(lines)))
+
+
+def tool_web_search(args):
+    query = (args.get("query") or "").strip()
+    if not query:
+        return False, "query is required"
+    failures = []
+    connected = 0
+    for name, search in (
+        ("DuckDuckGo", _web_search_duckduckgo),
+        ("Seznam", _web_search_seznam),
+    ):
+        try:
+            results, problem = search(query)
+        except Exception as exc:  # noqa: BLE001
+            failures.append("%s: %s" % (name, exc))
+            continue
+        connected += 1
+        if results:
+            return True, _format_web_results(query, results)
+        if problem:
+            failures.append("%s: %s" % (name, problem))
+    # If every provider raised a connection error, the search did not run at
+    # all. Report that as a failure instead of a successful "No results".
+    if failures and connected == 0:
+        return False, "Web search failed for %r (%s)." % (
+            query, "; ".join(failures)
+        )
+    if failures:
+        return True, "No results for %r (%s)." % (query, "; ".join(failures))
+    return True, "No results for %r." % query
 
 
 def _png_size(path):
@@ -1482,7 +1681,275 @@ def _image_media(path):
         return "image/jpeg"
     if ext == ".webp":
         return "image/webp"
+    if ext == ".gif":
+        return "image/gif"
+    if ext == ".bmp":
+        return "image/bmp"
     return "image/png"
+
+
+def upload_dir():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "hexin", "hexinagent", "uploads")
+
+
+def _cleanup_uploads(folder):
+    cutoff = time.time() - 7 * 24 * 3600
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if not entry.name.startswith("img-") or not entry.is_file():
+                    continue
+                try:
+                    if entry.stat().st_mtime < cutoff:
+                        os.remove(entry.path)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
+def _sniff_image(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png", "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg", "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "gif", "image/gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", "image/webp"
+    if data.startswith(b"BM"):
+        return "bmp", "image/bmp"
+    return None, None
+
+
+def image_from_path(raw):
+    """Read and validate a user-attached image for a provider request.
+
+    Returns the same {path, media, data, width, height} shape the screenshot
+    tool uses. Rejects non-images and files over 32 MB; oversized or BMP
+    images are converted/resized into the agent cache with ImageMagick when
+    available so the provider receives a supported, bounded payload.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("image path is empty")
+    path = os.path.realpath(os.path.expanduser(raw.strip()))
+    if not os.path.isfile(path):
+        raise ValueError("file does not exist")
+    try:
+        size = os.path.getsize(path)
+    except OSError as exc:
+        raise ValueError("cannot read image: %s" % exc)
+    if size <= 0:
+        raise ValueError("file is empty")
+    if size > 32 * 1024 * 1024:
+        raise ValueError("image is too large (max 32 MB)")
+    try:
+        with open(path, "rb") as f:
+            data = f.read(33 * 1024 * 1024)
+    except OSError as exc:
+        raise ValueError("cannot read image: %s" % exc)
+
+    ext, media = _sniff_image(data)
+    if not ext:
+        raise ValueError("only PNG, JPEG, GIF, WebP and BMP images can be attached")
+
+    dims = _png_size(path) if ext == "png" else None
+    needs_fix = ext == "bmp" or len(data) > MAX_IMAGE_BYTES
+    if dims and max(dims) > MAX_IMAGE_DIM:
+        needs_fix = True
+
+    if needs_fix:
+        folder = upload_dir()
+        target_ext = "png" if ext == "bmp" else ext
+        target = os.path.join(folder, "img-%d.%s" % (time.time_ns(), target_ext))
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            os.chmod(folder, 0o700)
+        except OSError as exc:
+            raise ValueError("cannot prepare image cache: %s" % exc)
+        cmd = ["magick", path, "-resize", "%dx%d>" % (MAX_IMAGE_DIM, MAX_IMAGE_DIM),
+               "-strip", target]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        except FileNotFoundError:
+            raise ValueError(
+                "image is too large or unsupported (%s); install imagemagick "
+                "or use a smaller PNG/JPEG/WebP" % ext.upper()
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ValueError("could not convert image: %s" % exc)
+        if proc.returncode != 0 or not os.path.isfile(target):
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise ValueError("could not convert image: %s" % (detail or "ImageMagick failed"))
+        try:
+            os.chmod(target, 0o600)
+            with open(target, "rb") as f:
+                fixed = f.read()
+        except OSError as exc:
+            raise ValueError("could not read converted image: %s" % exc)
+        if len(fixed) > MAX_IMAGE_BYTES:
+            raise ValueError("image is still too large after resizing (max 8 MB)")
+        ext, media = _sniff_image(fixed)
+        if not ext:
+            raise ValueError("converted image is not a supported format")
+        path, data = target, fixed
+        dims = _png_size(path) if ext == "png" else None
+        _cleanup_uploads(folder)
+
+    return {
+        "path": path,
+        "media": media,
+        "data": base64.b64encode(data).decode("ascii"),
+        "width": dims[0] if dims else None,
+        "height": dims[1] if dims else None,
+    }
+
+
+def prepare_messages(kind, messages):
+    """Turn UI history (with local image paths) into provider wire messages."""
+    wire = []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") or "user"
+        if role not in ("system", "user", "assistant"):
+            role = "user"
+        if kind == "anthropic" and role == "system":
+            continue
+        content = m.get("content")
+        if content is None:
+            content = ""
+        attachments = m.get("attachments")
+        if role == "user" and isinstance(attachments, list) and attachments:
+            if not isinstance(content, str):
+                content, _extra_thinking = _read_content(content)
+            images = []
+            unavailable = []
+            for raw in attachments:
+                if not isinstance(raw, str) or not raw.strip():
+                    continue
+                try:
+                    images.append(image_from_path(raw))
+                except ValueError as exc:
+                    # Old history keeps its attachment paths. If a file was
+                    # moved or deleted later, skip that image instead of
+                    # blocking every following turn in the conversation.
+                    label = os.path.basename(raw.strip()) or "image"
+                    unavailable.append("%s (%s)" % (label, exc))
+            if unavailable:
+                note = "[attachment unavailable: %s]" % "; ".join(unavailable)
+                content = (content + "\n\n" + note).strip() if content else note
+            if images:
+                if kind == "anthropic":
+                    blocks = []
+                    if content:
+                        blocks.append({"type": "text", "text": content})
+                    for img in images:
+                        blocks.append({
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": img["media"],
+                                "data": img["data"],
+                            },
+                        })
+                    wire.append({"role": "user", "content": blocks})
+                else:
+                    blocks = []
+                    if content:
+                        blocks.append({"type": "text", "text": content})
+                    for img in images:
+                        blocks.append({
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:%s;base64,%s" % (img["media"], img["data"]),
+                            },
+                        })
+                    wire.append({"role": "user", "content": blocks})
+                continue
+        wire.append({"role": role, "content": content})
+    return wire
+
+
+_THINK_TAG_RX = re.compile(r"<(think|thinking)>(.*?)</\1>", re.S | re.I)
+
+
+def _reasoning_text(value):
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        parts = []
+        for item in value:
+            if isinstance(item, str):
+                parts.append(item.strip())
+            elif isinstance(item, dict):
+                piece = (item.get("text") or item.get("thinking")
+                         or item.get("reasoning_content") or item.get("reasoning"))
+                if isinstance(piece, str):
+                    parts.append(piece.strip())
+        return "\n\n".join(p for p in parts if p)
+    if isinstance(value, dict):
+        return _reasoning_text(
+            value.get("text") or value.get("thinking")
+            or value.get("reasoning_content") or value.get("reasoning")
+        )
+    return ""
+
+
+def _merge_thinking(*parts):
+    out = []
+    for part in parts:
+        text = _reasoning_text(part)
+        if text and text not in out:
+            out.append(text)
+    return "\n\n".join(out)
+
+
+def _read_content(content):
+    """Return (visible_text, thinking_from_content) for provider content."""
+    if content is None:
+        return "", ""
+    if isinstance(content, str):
+        thoughts = []
+
+        def repl(match):
+            body = (match.group(2) or "").strip()
+            if body:
+                thoughts.append(body)
+            return ""
+
+        cleaned = _THINK_TAG_RX.sub(repl, content)
+        if thoughts:
+            cleaned = cleaned.strip()
+        return cleaned, "\n\n".join(thoughts)
+    if isinstance(content, list):
+        text_parts = []
+        thoughts = []
+        for part in content:
+            if isinstance(part, str):
+                text_parts.append(part)
+                continue
+            if not isinstance(part, dict):
+                continue
+            ptype = str(part.get("type") or "").lower()
+            if ptype in ("reasoning", "thinking", "reasoning_content", "thought"):
+                thought = _reasoning_text(part)
+                if thought:
+                    thoughts.append(thought)
+                continue
+            text = part.get("text")
+            if isinstance(text, str):
+                cleaned, thought = _read_content(text)
+                if cleaned:
+                    text_parts.append(cleaned)
+                if thought:
+                    thoughts.append(thought)
+            thought = _reasoning_text(part.get("thinking"))
+            if thought:
+                thoughts.append(thought)
+        return "".join(text_parts), "\n\n".join(thoughts)
+    return str(content), ""
 
 
 def _cleanup_screenshots(folder):
@@ -1627,19 +2094,34 @@ def _monitor_geometry():
 # ydotool talks to ydotoold over a socket and injects real input events, so the
 # agent can drive anything on screen — not just this shell. Absolute moves use
 # the compositor's logical layout, the same coordinates the screenshot tool
-# reports. Clicks need approval; moves and scrolling do not.
+# reports. Moves and scrolling run immediately; clicks, drags and keyboard
+# input are governed by the `input` approval switch (off by default).
 
 MOUSE_BUTTONS = {
     "left": "0xC0",    # down + up
     "right": "0xC1",
     "middle": "0xC2",
 }
+MOUSE_BUTTON_NUMBERS = {"left": 0, "right": 1, "middle": 2}
 
 
-def _ydotool(args, timeout=10):
+def _button_code(button, mask):
+    num = MOUSE_BUTTON_NUMBERS[button]
+    if mask == "down":
+        return "0x%02X" % (0x40 | num)
+    if mask == "up":
+        return "0x%02X" % (0x80 | num)
+    return "0x%02X" % (0xC0 | num)
+
+
+def _ydotool(args, timeout=10, input_text=None):
     try:
         proc = subprocess.run(
-            ["ydotool"] + args, capture_output=True, text=True, timeout=timeout
+            ["ydotool"] + args,
+            capture_output=True,
+            text=True,
+            input=input_text,
+            timeout=timeout,
         )
     except FileNotFoundError:
         return False, "ydotool is not installed. Install it with `sudo pacman -S ydotool`."
@@ -1667,6 +2149,25 @@ def _mouse_coord(args, key):
 
 def _move_pointer(x, y):
     return _ydotool(["mousemove", "--absolute", "-x", str(x), "-y", str(y)])
+
+
+def _cursor_position():
+    """Read the pointer position from Hyprland, if available."""
+    try:
+        proc = subprocess.run(
+            ["hyprctl", "cursorpos"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    match = re.match(r"\s*(-?\d+)\s*,\s*(-?\d+)", proc.stdout or "")
+    if not match:
+        return None
+    x, y = int(match.group(1)), int(match.group(2))
+    if x < 0 or y < 0:
+        return None
+    return x, y
 
 
 def tool_mouse_move(args):
@@ -1706,7 +2207,7 @@ def tool_mouse_click(args):
     cmd = ["click"]
     if count > 1:
         cmd += ["-r", str(count), "-D", "60"]
-    cmd.append(MOUSE_BUTTONS[button])
+    cmd.append(_button_code(button, "click"))
     ok, err = _ydotool(cmd)
     if not ok:
         return False, err
@@ -1733,6 +2234,288 @@ def tool_mouse_scroll(args):
     if not ok:
         return False, err
     return True, "Scrolled %s by %d." % (direction, amount)
+
+
+def tool_mouse_drag(args):
+    """Press a mouse button, drag to a target coordinate, then release."""
+    button = str(args.get("button") or "left").strip().lower()
+    if button not in MOUSE_BUTTONS:
+        return False, "button must be left, right or middle"
+    to_x, err = _mouse_coord(args, "to_x")
+    if err:
+        return False, err
+    to_y, err = _mouse_coord(args, "to_y")
+    if err:
+        return False, err
+    has_from = args.get("from_x") is not None or args.get("from_y") is not None
+    from_x = from_y = None
+    if has_from:
+        from_x, err = _mouse_coord(args, "from_x")
+        if err:
+            return False, "give both from_x and from_y, or neither (%s)" % err
+        from_y, err = _mouse_coord(args, "from_y")
+        if err:
+            return False, "give both from_x and from_y, or neither (%s)" % err
+        ok, err = _move_pointer(from_x, from_y)
+        if not ok:
+            return False, err
+    else:
+        current = _cursor_position()
+        if current:
+            from_x, from_y = current
+
+    duration = args.get("duration", 0.35)
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)):
+        return False, "duration must be a number of seconds"
+    if not (0.05 <= float(duration) <= 3.0):
+        return False, "duration must be between 0.05 and 3 seconds"
+    duration = float(duration)
+
+    ok, err = _ydotool(["click", _button_code(button, "down")])
+    if not ok:
+        return False, err
+    move_ok, move_err = True, ""
+    try:
+        steps = max(2, min(20, int(duration * 24)))
+        # Smooth movement through intermediate positions: many apps treat a
+        # single teleport as a click rather than a drag.
+        for step in range(1, steps + 1):
+            if from_x is not None and from_y is not None:
+                x = int(round(from_x + (to_x - from_x) * step / steps))
+                y = int(round(from_y + (to_y - from_y) * step / steps))
+            else:
+                x, y = to_x, to_y
+            ok, err = _move_pointer(x, y)
+            if not ok:
+                move_ok, move_err = False, err
+                break
+            time.sleep(duration / steps)
+    finally:
+        rel_ok, rel_err = _ydotool(["click", _button_code(button, "up")])
+
+    if not move_ok:
+        return False, move_err
+    if not rel_ok:
+        return False, rel_err
+    origin = ("from %d,%d " % (from_x, from_y)
+              if from_x is not None and from_y is not None else "")
+    return True, "Dragged the %s button %sto %d,%d over %.2fs." % (
+        button, origin, to_x, to_y, duration
+    )
+
+
+# Linux input key codes, independent of the active keyboard layout. Names are
+# case-insensitive; single characters are mapped below as well.
+_KEY_CODES = {
+    "esc": 1, "escape": 1,
+    "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    "minus": 12, "-": 12, "equal": 13, "=": 13,
+    "backspace": 14, "tab": 15,
+    "q": 16, "w": 17, "e": 18, "r": 19, "t": 20, "y": 21, "u": 22, "i": 23, "o": 24, "p": 25,
+    "leftbrace": 26, "[": 26, "leftbracket": 26,
+    "rightbrace": 27, "]": 27, "rightbracket": 27,
+    "enter": 28, "return": 28,
+    "leftctrl": 29, "leftcontrol": 29,
+    "a": 30, "s": 31, "d": 32, "f": 33, "g": 34, "h": 35, "j": 36, "k": 37, "l": 38,
+    "semicolon": 39, ";": 39, "apostrophe": 40, "'": 40, "quote": 40,
+    "grave": 41, "`": 41, "backtick": 41,
+    "leftshift": 42,
+    "backslash": 43, "\\": 43,
+    "z": 44, "x": 45, "c": 46, "v": 47, "b": 48, "n": 49, "m": 50,
+    "comma": 51, ",": 51, "dot": 52, ".": 52, "period": 52,
+    "slash": 53, "/": 53,
+    "rightshift": 54,
+    "kpasterisk": 55,
+    "leftalt": 56, "alt": 56,
+    "space": 57, "spacebar": 57,
+    "capslock": 58,
+    "f1": 59, "f2": 60, "f3": 61, "f4": 62, "f5": 63, "f6": 64,
+    "f7": 65, "f8": 66, "f9": 67, "f10": 68,
+    "numlock": 69, "scrolllock": 70,
+    "f11": 87, "f12": 88,
+    "rightctrl": 97, "rightcontrol": 97,
+    "kpenter": 96, "sysrq": 99,
+    "rightalt": 100, "altgr": 100,
+    "home": 102, "up": 103, "pageup": 104, "left": 105, "right": 106,
+    "end": 107, "down": 108, "pagedown": 109, "insert": 110, "delete": 111, "del": 111,
+    "mute": 113, "volumeup": 115, "volumedown": 114, "power": 116,
+    "pause": 119, "print": 99, "printscreen": 99, "sysrq": 99,
+    "leftmeta": 125, "super": 125, "meta": 125, "win": 125, "leftsuper": 125,
+    "rightmeta": 126, "rightsuper": 126, "menu": 127,
+}
+# Modifier aliases used in "ctrl+shift+t"-style combinations.
+_KEY_MODIFIERS = {
+    "ctrl": 29, "control": 29, "leftctrl": 29, "leftcontrol": 29, "rightctrl": 97,
+    "shift": 42, "leftshift": 42, "rightshift": 54,
+    "alt": 56, "leftalt": 56, "rightalt": 100, "altgr": 100,
+    "super": 125, "meta": 125, "win": 125, "leftmeta": 125, "leftsuper": 125,
+    "rightmeta": 126, "rightsuper": 126,
+}
+# Characters that need Shift on a US layout: char -> base key name.
+_SHIFTED_CHARS = {
+    "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6",
+    "&": "7", "*": "8", "(": "9", ")": "0",
+    "_": "minus", "+": "equal", "{": "leftbrace", "}": "rightbrace",
+    "|": "backslash", ":": "semicolon", '"': "apostrophe",
+    "<": "comma", ">": "dot", "?": "slash", "~": "grave",
+}
+
+
+def _parse_key_combo(raw):
+    """Resolve 'ctrl+shift+t' or 'enter' into (modifier codes, key codes)."""
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("keys is required")
+    if len(text) > 120:
+        raise ValueError("keys is too long")
+    tokens = [t.strip() for t in text.split("+")]
+    if any(not t for t in tokens):
+        raise ValueError("keys contains an empty token (use key names like plus for +)")
+    mods = []
+    keys = []
+    for token in tokens:
+        low = token.lower()
+        if low in _KEY_MODIFIERS:
+            code = _KEY_MODIFIERS[low]
+            if code not in mods:
+                mods.append(code)
+            continue
+        if low == "plus":
+            if 42 not in mods:
+                mods.append(42)
+            keys.append(_KEY_CODES["equal"])
+            continue
+        if len(token) == 1 and token in _SHIFTED_CHARS:
+            base = _KEY_CODES[_SHIFTED_CHARS[token]]
+            if 42 not in mods:
+                mods.append(42)
+            keys.append(base)
+            continue
+        if (len(token) == 1 and token.isalpha() and token.isupper()
+                and token.lower() in _KEY_CODES):
+            if 42 not in mods:
+                mods.append(42)
+            keys.append(_KEY_CODES[token.lower()])
+            continue
+        if low in _KEY_CODES:
+            keys.append(_KEY_CODES[low])
+            continue
+        raise ValueError("unknown key name: %s" % token)
+    if not mods and not keys:
+        raise ValueError("keys is required")
+    return mods, keys
+
+
+def _hold_keys(request_id, codes):
+    if not request_id:
+        return
+    with _held_keys_lock:
+        held = _held_keys.setdefault(request_id, [])
+        for code in codes:
+            if code not in held:
+                held.append(code)
+
+
+def _release_tracked_keys(request_id, codes):
+    if not request_id:
+        return
+    with _held_keys_lock:
+        held = _held_keys.get(request_id)
+        if not held:
+            return
+        drop = set(codes)
+        remaining = [code for code in held if code not in drop]
+        if remaining:
+            _held_keys[request_id] = remaining
+        else:
+            _held_keys.pop(request_id, None)
+
+
+def release_held_keys(request_id):
+    """Release any keys this request left held, newest first."""
+    if not request_id:
+        return
+    with _held_keys_lock:
+        codes = _held_keys.pop(request_id, [])
+        others = set()
+        for other_id, other_codes in _held_keys.items():
+            if other_id != request_id:
+                others.update(other_codes)
+    release = [code for code in reversed(codes) if code not in others]
+    if release:
+        _ydotool(
+            ["key", "-d", "18"] + ["%d:0" % code for code in release]
+        )
+
+
+def tool_keyboard_type(args):
+    text = args.get("text")
+    if text is None:
+        return False, "text is required"
+    if not isinstance(text, str):
+        text = str(text)
+    if not text:
+        return False, "text is required"
+    if len(text) > 8000:
+        return False, "text is too long (max 8000 characters)"
+    timeout = max(10, min(120, len(text) * 0.02 + 5))
+    ok, err = _ydotool(
+        ["type", "-d", "6", "-H", "6", "-f", "-"],
+        timeout=timeout,
+        input_text=text,
+    )
+    if not ok:
+        return False, err
+    return True, "Typed %d characters." % len(text)
+
+
+def tool_keyboard_key(args):
+    raw = args.get("keys")
+    if raw is None:
+        raw = args.get("key") or ""
+    if isinstance(raw, list):
+        raw = "+".join(str(v) for v in raw)
+    try:
+        mods, keys = _parse_key_combo(raw)
+    except ValueError as exc:
+        return False, str(exc)
+    action = str(args.get("action") or "tap").strip().lower()
+    if action in ("press", "click"):
+        action = "tap"
+    if action not in ("tap", "down", "up"):
+        return False, "action must be tap, down or up"
+    repeat = args.get("repeat", 1)
+    if isinstance(repeat, bool) or not isinstance(repeat, int) or not (1 <= repeat <= 20):
+        return False, "repeat must be an integer between 1 and 20"
+    if action != "tap" and repeat != 1:
+        return False, "repeat can only be used with action tap"
+
+    tokens = []
+    if action == "tap":
+        seq = [m for m in mods] + [k for k in keys]
+        down = [code for code in seq]
+        up = list(reversed(down))
+        for _ in range(repeat):
+            tokens.extend("%d:1" % c for c in down)
+            tokens.extend("%d:0" % c for c in up)
+    elif action == "down":
+        tokens.extend("%d:1" % c for c in (mods + keys))
+    else:
+        tokens.extend("%d:0" % c for c in reversed(mods + keys))
+
+    cmd = ["key", "-d", "18"] + tokens
+    ok, err = _ydotool(cmd)
+    if not ok:
+        return False, err
+    request_id = getattr(_tool_ctx, "request_id", "") or ""
+    if action == "down":
+        _hold_keys(request_id, mods + keys)
+    elif action == "up":
+        _release_tracked_keys(request_id, mods + keys)
+    label = str(raw).strip()
+    times = " ×%d" % repeat if repeat > 1 else ""
+    verb = {"tap": "Pressed", "down": "Held down", "up": "Released"}[action]
+    return True, "%s %s%s." % (verb, label, times)
 
 
 def tool_write_file(args):
@@ -1807,6 +2590,88 @@ def tool_run_command(args):
     if result["exitCode"] is not None:
         body = "Exit code: %s\n%s" % (result["exitCode"], body)
     return result["ok"], body
+
+
+MAX_PLAN_STEPS = 30
+MAX_PLAN_TITLE = 240
+PLAN_STATUS_ALIASES = {
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+    "next": "pending",
+    "in_progress": "in_progress",
+    "inprogress": "in_progress",
+    "active": "in_progress",
+    "doing": "in_progress",
+    "working": "in_progress",
+    "completed": "completed",
+    "complete": "completed",
+    "done": "completed",
+    "finished": "completed",
+}
+
+
+def normalize_plan_steps(args):
+    """Validate and normalise an update_plan argument list.
+
+    Returns a fresh list of {"title", "status"} dicts or raises ValueError with
+    a message the model can act on.
+    """
+    raw = args.get("steps") if isinstance(args, dict) else None
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("steps must be a non-empty list of {title, status} objects")
+    if len(raw) > MAX_PLAN_STEPS:
+        raise ValueError("steps may contain at most %d tasks" % MAX_PLAN_STEPS)
+    steps = []
+    in_progress = 0
+    for index, item in enumerate(raw, 1):
+        if not isinstance(item, dict):
+            raise ValueError("step %d must be an object with title and status" % index)
+        title = item.get("title")
+        if not isinstance(title, str) or not title.strip():
+            title = item.get("content")
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("step %d needs a non-empty title" % index)
+        title = re.sub(r"\s+", " ", title).strip()
+        if len(title) > MAX_PLAN_TITLE:
+            raise ValueError(
+                "step %d title is too long (max %d characters)"
+                % (index, MAX_PLAN_TITLE)
+            )
+        raw_status = item.get("status", "pending")
+        key = re.sub(r"[\s-]+", "_", str(raw_status or "pending").strip().lower())
+        status = PLAN_STATUS_ALIASES.get(key)
+        if not status:
+            raise ValueError(
+                "step %d has invalid status `%s`; use pending, in_progress or "
+                "completed" % (index, raw_status)
+            )
+        if status == "in_progress":
+            in_progress += 1
+        steps.append({"title": title, "status": status})
+    if in_progress > 1:
+        raise ValueError(
+            "only one step may be in_progress at a time; mark the rest pending "
+            "or completed"
+        )
+    return steps
+
+
+def format_plan_output(steps):
+    marks = {"completed": "[x]", "in_progress": "[~]", "pending": "[ ]"}
+    done = sum(1 for step in steps if step["status"] == "completed")
+    lines = ["Task list updated (%d/%d completed):" % (done, len(steps))]
+    for index, step in enumerate(steps, 1):
+        lines.append("%d. %s %s" % (index, marks[step["status"]], step["title"]))
+    return "\n".join(lines)
+
+
+def tool_update_plan(args):
+    try:
+        steps = normalize_plan_steps(args)
+    except ValueError as exc:
+        return False, str(exc)
+    return True, format_plan_output(steps)
 
 
 def preflight_change(name, args):
@@ -2019,10 +2884,14 @@ TOOL_FUNCS = {
     "search_files": tool_search_files,
     "fetch_url": tool_fetch_url,
     "web_search": tool_web_search,
+    "update_plan": tool_update_plan,
     "screenshot": tool_screenshot,
     "mouse_move": tool_mouse_move,
     "mouse_click": tool_mouse_click,
     "mouse_scroll": tool_mouse_scroll,
+    "mouse_drag": tool_mouse_drag,
+    "keyboard_type": tool_keyboard_type,
+    "keyboard_key": tool_keyboard_key,
     "create_project": tool_create_project,
     "write_file": tool_write_file,
     "edit_file": tool_edit_file,
@@ -2179,10 +3048,16 @@ def openai_agent_turn(req, messages, system, features=None):
     if not choices:
         raise RuntimeError("The provider returned no choices.")
     msg = choices[0].get("message") or {}
-    content = msg.get("content")
-    if isinstance(content, list):
-        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-    text = content or choices[0].get("text") or ""
+    text, content_thinking = _read_content(msg.get("content"))
+    if not text:
+        text = choices[0].get("text") or ""
+    thinking = _merge_thinking(
+        msg.get("reasoning_content"),
+        msg.get("reasoning"),
+        msg.get("thinking"),
+        msg.get("reasoning_details"),
+        content_thinking,
+    )
     calls = []
     for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}
@@ -2205,10 +3080,22 @@ def openai_agent_turn(req, messages, system, features=None):
         if tc.get("extra_content"):
             call["extra_content"] = tc["extra_content"]
         calls.append(call)
-    return text, calls
+    # DeepSeek's thinking models require reasoning_content to be sent back on
+    # the assistant message during a tool-call round-trip, and OpenRouter
+    # expects reasoning_details in the same place. Only echo what this
+    # provider actually returned.
+    assistant_extra = {}
+    reasoning_content = msg.get("reasoning_content")
+    if isinstance(reasoning_content, str) and reasoning_content:
+        assistant_extra["reasoning_content"] = reasoning_content
+    reasoning_details = msg.get("reasoning_details")
+    if isinstance(reasoning_details, list) and reasoning_details:
+        assistant_extra["reasoning_details"] = reasoning_details
+    return text, calls, thinking, assistant_extra
 
 
 def anthropic_agent_turn(req, messages, system, features=None):
+    base = req.get("baseUrl") or ""
     payload = {
         "model": req.get("model") or "",
         "max_tokens": 4096,
@@ -2233,25 +3120,40 @@ def anthropic_agent_turn(req, messages, system, features=None):
 
     data = http_json(anthropic_url(base), headers, payload)
     blocks = data.get("content") or []
-    text = "".join(
-        b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
-    )
+    text_parts = []
+    reasoning_parts = []
+    thinking_blocks = []
     calls = []
     for b in blocks:
-        if not isinstance(b, dict) or b.get("type") != "tool_use":
+        if not isinstance(b, dict):
             continue
-        args = b.get("input")
-        calls.append({
-            "id": b.get("id") or ("call_" + str(int(time.time() * 1000)) + str(len(calls))),
-            "name": b.get("name") or "",
-            "args": args if isinstance(args, dict) else {},
-        })
-    return text, calls
+        btype = b.get("type")
+        if btype == "text":
+            text_parts.append(b.get("text", ""))
+        elif btype in ("thinking", "redacted_thinking"):
+            thinking_blocks.append(b)
+            if btype == "thinking":
+                piece = b.get("thinking") or b.get("text") or ""
+                if isinstance(piece, str) and piece.strip():
+                    reasoning_parts.append(piece.strip())
+        elif btype == "tool_use":
+            args = b.get("input")
+            calls.append({
+                "id": b.get("id") or ("call_" + str(int(time.time() * 1000)) + str(len(calls))),
+                "name": b.get("name") or "",
+                "args": args if isinstance(args, dict) else {},
+            })
+    text, content_thinking = _read_content("".join(text_parts))
+    thinking = _merge_thinking(reasoning_parts, content_thinking)
+    return text, calls, thinking, thinking_blocks
 
 
-def append_assistant(kind, messages, text, calls):
+def append_assistant(kind, messages, text, calls, thinking_blocks=None):
     if kind == "anthropic":
         blocks = []
+        for block in thinking_blocks or []:
+            if isinstance(block, dict):
+                blocks.append(block)
         if text:
             blocks.append({"type": "text", "text": text})
         for call in calls:
@@ -2276,11 +3178,16 @@ def append_assistant(kind, messages, text, calls):
             if call.get("extra_content"):
                 entry["extra_content"] = call["extra_content"]
             wire_calls.append(entry)
-        messages.append({
+        assistant = {
             "role": "assistant",
             "content": text or None,
             "tool_calls": wire_calls,
-        })
+        }
+        if isinstance(thinking_blocks, dict):
+            for key in ("reasoning_content", "reasoning_details"):
+                if thinking_blocks.get(key):
+                    assistant[key] = thinking_blocks[key]
+        messages.append(assistant)
 
 
 def append_tool_results(kind, messages, results):
@@ -2338,6 +3245,31 @@ STREAM_MAX_SECONDS = 2.8
 STREAM_CHARS_PER_SECOND = 900.0
 
 
+def _stream_events(request_id, text, event, min_seconds, max_seconds,
+                   chars_per_second, min_steps, max_steps):
+    text = text or ""
+    if not text:
+        return True
+    steps = max(min_steps, min(max_steps, len(text) // 8))
+    duration = min(
+        max_seconds,
+        max(min_seconds, len(text) / chars_per_second),
+    )
+    delay = duration / steps
+    size = max(1, -(-len(text) // steps))  # ceil division
+    for start in range(0, len(text), size):
+        if is_cancelled(request_id):
+            return False
+        if not send({
+            "type": event,
+            "id": request_id,
+            "text": text[start:start + size],
+        }):
+            return True
+        time.sleep(delay)
+    return True
+
+
 def send_text_stream(request_id, text):
     """Send `text` as a run of delta events, then let the caller send `done`.
 
@@ -2345,30 +3277,33 @@ def send_text_stream(request_id, text):
     the UI is gone; the caller's `done` still carries the full text, so it is
     safe to continue.
     """
-    text = text or ""
-    if not text:
-        return True
-    steps = max(12, min(90, len(text) // 8))
-    duration = min(
-        STREAM_MAX_SECONDS,
-        max(STREAM_MIN_SECONDS, len(text) / STREAM_CHARS_PER_SECOND),
+    return _stream_events(
+        request_id, text, "delta",
+        STREAM_MIN_SECONDS, STREAM_MAX_SECONDS, STREAM_CHARS_PER_SECOND, 12, 90,
     )
-    delay = duration / steps
-    size = max(1, -(-len(text) // steps))  # ceil division
-    for start in range(0, len(text), size):
-        if is_cancelled(request_id):
-            return False
-        if not send({"type": "delta", "id": request_id, "text": text[start:start + size]}):
-            return True
-        time.sleep(delay)
-    return True
+
+
+def send_thinking_stream(request_id, text):
+    """Reveal provider reasoning as `thinking` events on the pending bubble."""
+    return _stream_events(request_id, text, "thinking", 0.25, 1.3, 2200.0, 4, 60)
+
+
+def _send_tool_refusal(request_id, call, args, reason):
+    send({
+        "type": "tool",
+        "id": request_id,
+        "callId": call["id"],
+        "name": call["name"],
+        "args": args,
+        "output": reason,
+        "ok": False,
+    })
 
 
 def handle_agent(req):
     request_id = req.get("id") or ""
     kind = "anthropic" if req.get("kind") == "anthropic" else "openai"
     system = req.get("systemPrompt") or ""
-    messages = list(req.get("messages") or [])
     # Settings > HexinAgent policy. Missing keys default to on so an older UI
     # build keeps working.
     if req.get("enabled") is False:
@@ -2381,18 +3316,37 @@ def handle_agent(req):
     features = req.get("features")
     if not isinstance(features, dict):
         features = {}
+    approvals = req.get("approvals")
+    if not isinstance(approvals, dict):
+        approvals = {}
+    try:
+        messages = prepare_messages(kind, req.get("messages") or [])
+    except Exception as exc:  # noqa: BLE001
+        send({"type": "error", "id": request_id, "message": str(exc)})
+        return
     # Content hashes this request has already produced per file. If a later edit
     # would reproduce one, the model is undoing and redoing the same change;
     # refuse it before it reaches an approval card.
     seen_states = {}
     try:
+        reasoning_sent = False
         for _step in range(MAX_AGENT_STEPS):
             if is_cancelled(request_id):
                 return
             if kind == "anthropic":
-                text, calls = anthropic_agent_turn(req, messages, system, features)
+                text, calls, thinking, thinking_blocks = anthropic_agent_turn(
+                    req, messages, system, features
+                )
             else:
-                text, calls = openai_agent_turn(req, messages, system, features)
+                text, calls, thinking, thinking_blocks = openai_agent_turn(
+                    req, messages, system, features
+                )
+
+            if thinking:
+                piece = thinking if not reasoning_sent else "\n\n" + thinking
+                reasoning_sent = True
+                if not send_thinking_stream(request_id, piece):
+                    return
 
             if not calls:
                 if is_cancelled(request_id):
@@ -2405,7 +3359,7 @@ def handle_agent(req):
                 send({"type": "done", "id": request_id, "text": final_text})
                 return
 
-            append_assistant(kind, messages, text, calls)
+            append_assistant(kind, messages, text, calls, thinking_blocks)
 
             results = []
             for call in calls:
@@ -2425,114 +3379,85 @@ def handle_agent(req):
                         "Tell the user to enable it there if they want this action."
                         % label
                     )
-                    send({
-                        "type": "tool",
-                        "id": request_id,
-                        "callId": call["id"],
-                        "name": name,
-                        "args": args,
-                        "output": reason,
-                        "ok": False,
-                    })
+                    _send_tool_refusal(request_id, call, args, reason)
                     results.append((call, False, reason, None))
                     continue
 
-                if name in APPROVAL_TOOLS:
-                    if name == "run_command":
-                        if features.get("packages", True) is False:
-                            pm = package_change_in(args.get("command") or "")
-                            if pm:
-                                reason = (
-                                    "Refused: package management is turned off in "
-                                    "Settings > HexinAgent, so `%s` may not install, "
-                                    "remove or upgrade packages. Read-only queries and "
-                                    "other commands still work." % pm
-                                )
-                                send({
-                                    "type": "tool",
-                                    "id": request_id,
-                                    "callId": call["id"],
-                                    "name": name,
-                                    "args": args,
-                                    "output": reason,
-                                    "ok": False,
-                                })
-                                results.append((call, False, reason, None))
-                                continue
-                        try:
-                            new_command, dispatch_note = normalize_hypr_dispatch(
-                                args.get("command") or ""
-                            )
-                        except ValueError as exc:
-                            reason = "Refused: %s. Use the Lua dispatcher form, e.g. " \
-                                     "hyprctl dispatch 'hl.dsp.focus({workspace = 3})'." % exc
-                            send({
-                                "type": "tool",
-                                "id": request_id,
-                                "callId": call["id"],
-                                "name": name,
-                                "args": args,
-                                "output": reason,
-                                "ok": False,
-                            })
-                            results.append((call, False, reason, None))
-                            continue
-                        if new_command != args.get("command"):
-                            args = dict(args)
-                            args["command"] = new_command
-                            call["args"] = args
-                        try:
-                            cwd = resolve_cwd(args.get("cwd"))
-                        except ValueError as exc:
-                            reason = "Refused: %s." % exc
-                            send({
-                                "type": "tool",
-                                "id": request_id,
-                                "callId": call["id"],
-                                "name": name,
-                                "args": args,
-                                "output": reason,
-                                "ok": False,
-                            })
-                            results.append((call, False, reason, None))
-                            continue
-                        if cwd and cwd != args.get("cwd"):
-                            args = dict(args)
-                            args["cwd"] = cwd
-                            call["args"] = args
-                    if name in ("write_file", "edit_file", "create_project"):
-                        ok_pre, reason, path, new_hash = preflight_change(name, args)
-                        if not ok_pre:
-                            send({
-                                "type": "tool",
-                                "id": request_id,
-                                "callId": call["id"],
-                                "name": name,
-                                "args": args,
-                                "output": reason,
-                                "ok": False,
-                            })
-                            results.append((call, False, reason, None))
-                            continue
-                        if path and new_hash and new_hash in seen_states.get(path, set()):
-                            reason = (
-                                "Refused: this edit would return %s to a state it already "
-                                "had earlier in this request. You are undoing and redoing "
-                                "the same change. Re-read the file, decide the final "
-                                "content, then make one edit." % path
-                            )
-                            send({
-                                "type": "tool",
-                                "id": request_id,
-                                "callId": call["id"],
-                                "name": name,
-                                "args": args,
-                                "output": reason,
-                                "ok": False,
-                            })
-                            results.append((call, False, reason, None))
-                            continue
+                if name == "update_plan":
+                    # Planning is UI/progress state only: validate, stream the
+                    # new list to the card, and feed a compact summary back to
+                    # the model. It never touches files or asks for approval.
+                    try:
+                        steps = normalize_plan_steps(args)
+                    except ValueError as exc:
+                        ok, output = False, str(exc)
+                    else:
+                        ok, output = True, format_plan_output(steps)
+                        send({
+                            "type": "plan",
+                            "id": request_id,
+                            "callId": call["id"],
+                            "steps": steps,
+                        })
+                    results.append((call, ok, output, None))
+                    continue
 
+                if name == "run_command":
+                    if features.get("packages", True) is False:
+                        pm = package_change_in(args.get("command") or "")
+                        if pm:
+                            reason = (
+                                "Refused: package management is turned off in "
+                                "Settings > HexinAgent, so `%s` may not install, "
+                                "remove or upgrade packages. Read-only queries and "
+                                "other commands still work." % pm
+                            )
+                            _send_tool_refusal(request_id, call, args, reason)
+                            results.append((call, False, reason, None))
+                            continue
+                    try:
+                        new_command, dispatch_note = normalize_hypr_dispatch(
+                            args.get("command") or ""
+                        )
+                    except ValueError as exc:
+                        reason = "Refused: %s. Use the Lua dispatcher form, e.g. " \
+                                 "hyprctl dispatch 'hl.dsp.focus({workspace = 3})'." % exc
+                        _send_tool_refusal(request_id, call, args, reason)
+                        results.append((call, False, reason, None))
+                        continue
+                    if new_command != args.get("command"):
+                        args = dict(args)
+                        args["command"] = new_command
+                        call["args"] = args
+                    try:
+                        cwd = resolve_cwd(args.get("cwd"))
+                    except ValueError as exc:
+                        reason = "Refused: %s." % exc
+                        _send_tool_refusal(request_id, call, args, reason)
+                        results.append((call, False, reason, None))
+                        continue
+                    if cwd and cwd != args.get("cwd"):
+                        args = dict(args)
+                        args["cwd"] = cwd
+                        call["args"] = args
+                elif name in ("write_file", "edit_file", "create_project"):
+                    ok_pre, reason, path, new_hash = preflight_change(name, args)
+                    if not ok_pre:
+                        _send_tool_refusal(request_id, call, args, reason)
+                        results.append((call, False, reason, None))
+                        continue
+                    if path and new_hash and new_hash in seen_states.get(path, set()):
+                        reason = (
+                            "Refused: this edit would return %s to a state it already "
+                            "had earlier in this request. You are undoing and redoing "
+                            "the same change. Re-read the file, decide the final "
+                            "content, then make one edit." % path
+                        )
+                        _send_tool_refusal(request_id, call, args, reason)
+                        results.append((call, False, reason, None))
+                        continue
+
+                if approval_required(name, approvals):
                     approved = await_approval(request_id, call["id"], name, args)
                     if is_cancelled(request_id):
                         return
@@ -2600,6 +3525,7 @@ def handle_agent(req):
             return
         send({"type": "error", "id": request_id, "message": str(exc)})
     finally:
+        release_held_keys(request_id)
         clear_cancelled(request_id)
 
 

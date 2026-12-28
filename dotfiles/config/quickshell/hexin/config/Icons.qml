@@ -60,6 +60,7 @@ Singleton {
     readonly property string lockSmall: ""
 
     readonly property string image: "\uf03e"
+    readonly property string paperclip: "\uf0c6"
     readonly property string layout: "\uf009"
     readonly property string search: "\uf002"
     readonly property string file: "\uf15b"

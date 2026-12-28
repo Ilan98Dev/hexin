@@ -29,6 +29,8 @@ if [ -z "$PKG" ]; then
   exit 1
 fi
 PKG_NAME="$(basename "$PKG")"
+PKG_REL="$(printf '%s\n' "$PKG_NAME" | sed -n 's/^hexin-\(.*\)-x86_64\.pkg\.tar\.zst$/\1/p')"
+[ -n "$PKG_REL" ] || { echo "publish-repo: unexpected package name: $PKG_NAME" >&2; exit 1; }
 echo "Publishing $PKG_NAME to $REMOTE (repo branch)"
 
 if [ "$ASSUME_YES" -ne 1 ]; then
@@ -59,6 +61,6 @@ cd "$WORK/repo"
 git add -A
 git -c user.name="${GIT_AUTHOR_NAME:-Ilan}" \
     -c user.email="${GIT_AUTHOR_EMAIL:-ilhanzafar85@gmail.com}" \
-    commit -m "hexin: $VERSION-1"
+    commit -m "hexin: $PKG_REL"
 git push origin repo
 echo "Published $PKG_NAME (hexin.db and hexin.files are regular gzip files)."

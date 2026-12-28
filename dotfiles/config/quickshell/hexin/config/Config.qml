@@ -350,14 +350,21 @@ Singleton {
             // refuses the matching tools.
             property JsonObject hexinAgent: JsonObject {
                 property bool enabled: true          // universal off switch
+                property bool neon: true             // animated edge lights around the screen
                 property bool projects: true         // create_project + project cwd
                 property bool commands: true         // run_command
                 property bool files: true            // write_file + edit_file
                 property bool packages: true         // pacman/yay/paru installs
                 property bool web: true              // fetch_url + web_search
                 property bool screenshots: true      // screenshot
-                property bool mouse: true            // ydotool pointer, click, scroll
+                property bool mouse: true            // ydotool mouse + keyboard input
                 property bool systemErrors: true     // crash/service alerts with "Fix with AI"
+                // Approval switches. Turning one off lets that class of tool
+                // run immediately; the daemon still enforces the feature map.
+                property bool approveCommands: true  // run_command waits for approval
+                property bool approveFiles: true     // write_file + edit_file
+                property bool approveProjects: true  // create_project
+                property bool approveInput: false    // mouse click/drag + keyboard input
             }
         }
     }

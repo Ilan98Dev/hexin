@@ -30,11 +30,14 @@ Singleton {
     readonly property string historyPath: stateDir + "/history.json"
     readonly property string inputFifo: "/tmp/hexinagent_user_input.fifo"
     readonly property string ipcFifo: "/tmp/hexinagent_ipc.fifo"
+    readonly property string clipScript: (Quickshell.env("HOME") || "") + "/.config/hexin/scripts/hexinagent-clip.py"
 
-    readonly property string defaultSystemPrompt: "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click and scroll with ydotool, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file, run_command and mouse_click are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Before clicking, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, and say what you are about to click; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks."
+    readonly property string defaultSystemPrompt: "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click, drag and scroll the mouse, type text and press keys, keep a visible task list for complex work, create projects, write and edit files, and run shell commands through tools. The user can also attach images to a message and you can see them. For a complex or multi-step task, first split it into a short ordered task list with update_plan (3-8 concrete steps), then work through it one by one: keep the current step in_progress, mark it completed when done, and update the list as you go; skip update_plan for simple one-off requests. Read-only tools run immediately; whether an action shows an approval card depends on the user's Settings > HexinAgent approval switches, so never assume an action was approved or denied until a tool result says so. Before clicking or typing, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, focus the right window, and say what you are about to do; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks."
     // Older builds stored these exact prompts; migrate them so existing installs
     // get the tool behaviour without overwriting a custom prompt.
     readonly property var legacySystemPrompts: [
+        "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click, drag and scroll the mouse, type text and press keys, create projects, write and edit files, and run shell commands through tools. The user can also attach images to a message and you can see them. Read-only tools run immediately; whether an action shows an approval card depends on the user's Settings > HexinAgent approval switches, so never assume an action was approved or denied until a tool result says so. Before clicking or typing, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, focus the right window, and say what you are about to do; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks.",
+        "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, move the pointer, click and scroll with ydotool, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file, run_command and mouse_click are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Before clicking, take a screenshot, use the monitor layout in the result to convert what you see into logical x/y coordinates, and say what you are about to click; prefer passing x/y to mouse_click over a separate mouse_move. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use the grouped `hexin` CLI (`hexin shell`, `hexin panel`, `hexin desktop`, `hexin config`, `hexin agent`, `hexin system`) to control the desktop. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, create projects, write and edit files, and run shell commands through tools. Read-only tools run immediately; create_project, write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. All coding projects you create must live under `~/Projects/HexinAgent/<name>`: call create_project with a short name, add files with write_file, then build and test with run_command and `cwd` set to that project folder. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, capture the screen, write and edit files, and run shell commands through tools. Read-only tools run immediately; write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Hyprland actions use the Lua dispatchers (`hl.dsp.*`), never legacy `hyprctl dispatch workspace 3` syntax. To install packages, check the official repos first and use `sudo pacman -S --needed <pkg>`; only use `yay -S --needed <pkg>` when the package is not in the repos and is available on the AUR. Use short paragraphs and markdown, with commands in fenced code blocks.",
         "You are HexinAgent, the agent built into the hexin desktop shell (Arch Linux + Hyprland). Be concise, accurate and practical. You can read and search files, list folders, fetch web pages, search the web, write and edit files, and run shell commands through tools. Read-only tools run immediately; write_file, edit_file and run_command are shown to the user as an approval card, so call them when the task needs them and never claim something happened until a tool result says so. Read the real config or file before answering instead of guessing. If a tool is denied, do not retry it. Use short paragraphs and markdown, with commands in fenced code blocks.",
@@ -53,6 +56,7 @@ Singleton {
     // feature map with every request, so turning a feature off here also
     // removes or refuses its tools instead of only hiding UI.
     readonly property bool enabled: Config.hexinAgent.enabled
+    readonly property bool neon: Config.hexinAgent.neon
     onEnabledChanged: {
         if (!enabled && busy)
             stop();
@@ -69,6 +73,14 @@ Singleton {
             web: Config.hexinAgent.web,
             screenshots: Config.hexinAgent.screenshots,
             mouse: Config.hexinAgent.mouse
+        })
+    // Which actions pause for an approval card. The daemon receives this map
+    // with every agent request; keyboard/mouse input defaults to no approval.
+    readonly property var approvals: ({
+            commands: Config.hexinAgent.approveCommands !== false,
+            files: Config.hexinAgent.approveFiles !== false,
+            projects: Config.hexinAgent.approveProjects !== false,
+            input: Config.hexinAgent.approveInput === true
         })
     readonly property string featureContext: {
         if (!enabled)
@@ -87,7 +99,7 @@ Singleton {
         if (!Config.hexinAgent.screenshots)
             off.push("taking screenshots");
         if (!Config.hexinAgent.mouse)
-            off.push("moving, clicking or scrolling the mouse");
+            off.push("controlling the keyboard and mouse");
         if (!off.length)
             return "";
         return "The user turned these features off in Settings > HexinAgent: " + off.join(", ") + ". Do not attempt them. If asked, explain that the feature is disabled and where to turn it back on.";
@@ -115,6 +127,11 @@ Singleton {
     property bool streaming: false
     property bool runningCommand: false
     property bool historyLoaded: false
+    // Cleanup of saved images is only safe once a readable history file has
+    // been parsed. A missing, unreadable or corrupt file must not turn every
+    // attachment into garbage.
+    property bool historyTrusted: false
+    property bool historyWritable: false
     // The request id of the agent loop currently running, so Stop can cancel
     // the daemon thread (including a pending approval wait).
     property string activeRequestId: ""
@@ -124,6 +141,17 @@ Singleton {
     // see it.
     property var postQueue: []
     property string postLine: ""
+    // Images picked in the composer and not sent yet. The clipboard helper
+    // copies them into stateDir/clipboard, so the stored path survives even if
+    // the user later moves or deletes the original file.
+    property var pendingAttachments: []
+    property var attachmentCleanupRefs: []
+    property bool attachmentCleanupQueued: false
+    // Active clipboard/import helpers. Cleanup must wait until their output
+    // paths are in pendingAttachments, otherwise a just-copied clip-* file can
+    // be deleted before the composer learns its path.
+    property int attachmentOpsActive: 0
+    readonly property bool attachmentCleanupRunning: attachmentCleanup.running
 
     readonly property int activeIndex: {
         for (let i = 0; i < conversations.length; i++) {
@@ -135,6 +163,33 @@ Singleton {
     readonly property var activeConversation: activeIndex >= 0 ? conversations[activeIndex] : null
     readonly property var messages: activeConversation ? (activeConversation.messages || []) : []
     readonly property string activeTitle: activeConversation ? (activeConversation.title || "New chat") : "New chat"
+    // The current request's task list and the step the agent is working on,
+    // so the chat header can show progress even if the card has scrolled out
+    // of view. Restricting it to activeRequestId avoids showing a stopped
+    // request's old step during a later simple question.
+    readonly property var activePlan: {
+        if (!activeRequestId.length)
+            return null
+        const msgs = activeConversation ? (activeConversation.messages || []) : []
+        for (let i = msgs.length - 1; i >= 0; i--) {
+            const m = msgs[i]
+            if (m && m.role === "plan" && m.requestId === activeRequestId
+                    && Array.isArray(m.steps) && m.steps.length)
+                return m
+        }
+        return null
+    }
+    readonly property string activeStepTitle: {
+        const plan = activePlan
+        if (!plan)
+            return ""
+        const steps = plan.steps || []
+        for (let i = 0; i < steps.length; i++) {
+            if (steps[i] && steps[i].status === "in_progress")
+                return String(steps[i].title || "")
+        }
+        return ""
+    }
 
     // ───────────── BYOK configuration ─────────────
     property var settings: ({
@@ -244,7 +299,99 @@ Singleton {
         view = "settings"
     }
 
+    function addPendingAttachments(paths) {
+        const list = Array.isArray(paths) ? paths : [paths]
+        const next = (pendingAttachments || []).slice()
+        let rejected = false
+        for (let i = 0; i < list.length; i++) {
+            const p = String(list[i] || "").trim()
+            if (!p.length)
+                continue
+            if (next.indexOf(p) >= 0) {
+                rejected = true
+                continue
+            }
+            if (next.length >= 8) {
+                rejected = true
+                continue
+            }
+            next.push(p)
+        }
+        pendingAttachments = next
+        if (rejected)
+            scheduleAttachmentCleanup()
+    }
+
+    function removePendingAttachment(index) {
+        const next = (pendingAttachments || []).slice()
+        if (index >= 0 && index < next.length) {
+            next.splice(index, 1)
+            pendingAttachments = next
+            scheduleAttachmentCleanup()
+        }
+    }
+
+    function clearPendingAttachments() {
+        if ((pendingAttachments || []).length) {
+            pendingAttachments = []
+            scheduleAttachmentCleanup()
+        }
+    }
+
+    function referencedAttachmentPaths() {
+        const refs = []
+        function addPath(p) {
+            if (typeof p === "string" && p.length && refs.indexOf(p) < 0)
+                refs.push(p)
+        }
+        for (let i = 0; i < conversations.length; i++) {
+            const msgs = conversations[i].messages || []
+            for (let j = 0; j < msgs.length; j++) {
+                const atts = msgs[j] ? msgs[j].attachments : null
+                if (Array.isArray(atts)) {
+                    for (let k = 0; k < atts.length; k++)
+                        addPath(atts[k])
+                }
+            }
+        }
+        const pending = pendingAttachments || []
+        for (let i = 0; i < pending.length; i++)
+            addPath(pending[i])
+        return refs
+    }
+
+    function beginAttachmentOperation() {
+        attachmentOpsActive += 1
+    }
+
+    function endAttachmentOperation() {
+        if (attachmentOpsActive > 0)
+            attachmentOpsActive -= 1
+        if (attachmentOpsActive === 0 && attachmentCleanupQueued
+                && !attachmentCleanup.running)
+            runAttachmentCleanup()
+    }
+
+    function scheduleAttachmentCleanup() {
+        if (!historyLoaded || !historyTrusted)
+            return
+        attachmentCleanupQueued = true
+        if (!attachmentCleanup.running && attachmentOpsActive === 0)
+            runAttachmentCleanup()
+    }
+
+    function runAttachmentCleanup() {
+        if (!historyLoaded || !historyTrusted)
+            return
+        if (attachmentCleanup.running || attachmentOpsActive > 0)
+            return
+        attachmentCleanupQueued = false
+        attachmentCleanupRefs = referencedAttachmentPaths()
+        attachmentCleanup.running = true
+    }
+
     function newChat() {
+        clearPendingAttachments()
         // Reuse an empty conversation instead of piling up "New chat" rows.
         if (activeConversation && (activeConversation.messages || []).length === 0) {
             view = "chat"
@@ -272,9 +419,11 @@ Singleton {
         if (next.length === 0)
             newChat()
         scheduleHistorySave()
+        scheduleAttachmentCleanup()
     }
 
     function selectChat(id) {
+        clearPendingAttachments()
         activeId = id
         view = "chat"
     }
@@ -283,6 +432,7 @@ Singleton {
         conversations = []
         activeId = ""
         newChat()
+        scheduleAttachmentCleanup()
     }
 
     function modelsForProvider(id) {
@@ -375,7 +525,8 @@ Singleton {
 
     function sendMessage(text) {
         const body = (text || "").trim()
-        if (!body.length || busy || runningCommand || !enabled)
+        const attachments = (pendingAttachments || []).slice()
+        if ((!body.length && !attachments.length) || busy || runningCommand || !enabled)
             return
         if (activeIndex < 0)
             newChat()
@@ -384,9 +535,11 @@ Singleton {
         appendMessage(ci, {
             role: "user",
             content: body,
+            attachments: attachments,
             ts: Date.now()
         })
-        titleFromFirstMessage(ci, body)
+        pendingAttachments = []
+        titleFromFirstMessage(ci, body.length ? body : "Image")
 
         if (!modelReady) {
             appendMessage(ci, {
@@ -407,6 +560,7 @@ Singleton {
         appendMessage(ci, {
             role: "assistant",
             content: "",
+            thinking: "",
             ts: Date.now(),
             pending: true,
             requestId: rid
@@ -423,6 +577,7 @@ Singleton {
             id: rid,
             enabled: enabled,
             features: features,
+            approvals: approvals,
             provider: provider.id,
             kind: provider.kind || "openai",
             baseUrl: effectiveBaseUrl,
@@ -440,27 +595,43 @@ Singleton {
     // tool format itself.
     function buildHistory(msgs) {
         const out = []
-        function push(role, content) {
+        function push(role, content, attachments) {
             const text = (content || "").trim()
-            if (!text.length)
+            const imgs = Array.isArray(attachments)
+                ? attachments.filter(p => typeof p === "string" && p.length)
+                : []
+            if (!text.length && !imgs.length)
                 return
             const last = out.length ? out[out.length - 1] : null
-            if (last && last.role === role)
+            if (last && last.role === role && !imgs.length
+                    && !(last.attachments && last.attachments.length)) {
                 last.content += "\n\n" + text
-            else
-                out.push({ role: role, content: text })
+            } else {
+                const item = { role: role, content: text }
+                if (imgs.length)
+                    item.attachments = imgs
+                out.push(item)
+            }
         }
         for (let i = 0; i < (msgs || []).length; i++) {
             const m = msgs[i]
             if (m.pending || m.error)
                 continue
             if (m.role === "user")
-                push("user", m.content)
+                push("user", m.content, m.attachments)
             else if (m.role === "assistant") {
                 let text = m.content || ""
                 if (m.code)
                     text += "\n\n```bash\n" + m.code + "\n```"
                 push("assistant", text)
+            } else if (m.role === "plan") {
+                const steps = Array.isArray(m.steps) ? m.steps : []
+                if (steps.length) {
+                    const marks = {completed: "[x]", in_progress: "[~]", pending: "[ ]"}
+                    const lines = steps.map((st, n) => (n + 1) + ". "
+                        + (marks[st.status] || "[ ]") + " " + (st.title || ""))
+                    push("assistant", "[task list]\n" + lines.join("\n"))
+                }
             } else if (m.role === "tool") {
                 // Tool cards are UI-only inside a request (the daemon speaks the
                 // provider's native tool format), but a summary keeps the next
@@ -768,6 +939,8 @@ Singleton {
         for (let i = 0; i < conversations.length; i++) {
             const msgs = conversations[i].messages || []
             for (let j = 0; j < msgs.length; j++) {
+                if (msgs[j].role === "plan")
+                    continue
                 if (msgs[j].requestId === requestId)
                     return {
                         ci: i,
@@ -792,6 +965,62 @@ Singleton {
             }
         }
         return null
+    }
+
+    function findPlan(requestId) {
+        if (!requestId)
+            return null
+        for (let i = 0; i < conversations.length; i++) {
+            const msgs = conversations[i].messages || []
+            for (let j = 0; j < msgs.length; j++) {
+                if (msgs[j].role === "plan" && msgs[j].requestId === requestId)
+                    return {
+                        ci: i,
+                        mi: j
+                    }
+            }
+        }
+        return null
+    }
+
+    // A task list update from the daemon: replace this request's existing plan
+    // card in place, or insert one above the pending answer on first use.
+    function applyPlanEvent(obj) {
+        const raw = Array.isArray(obj.steps) ? obj.steps : []
+        const steps = []
+        for (let i = 0; i < raw.length; i++) {
+            const s = raw[i] || {}
+            const title = String(s.title || "").trim()
+            if (!title.length)
+                continue
+            steps.push({
+                title: title,
+                status: (s.status === "completed" || s.status === "in_progress") ? s.status : "pending"
+            })
+        }
+        if (!steps.length)
+            return
+        const hit = findPlan(obj.id)
+        if (hit) {
+            updateMessage(hit.ci, hit.mi, {
+                steps: steps
+            })
+            return
+        }
+        const owner = findPending(obj.id)
+        let target = owner ? owner.ci : activeIndex
+        if (target < 0) {
+            newChat()
+            target = activeIndex
+        }
+        if (target < 0)
+            return
+        insertMessage(target, {
+            role: "plan",
+            requestId: obj.id || "",
+            steps: steps,
+            ts: Date.now()
+        })
     }
 
     // Tool arguments are kept in history for the card. A write_file body can be
@@ -984,6 +1213,20 @@ Singleton {
             return
         }
 
+        if (type === "thinking") {
+            const hit = findPending(obj.id)
+            if (hit) {
+                const cur = conversations[hit.ci].messages[hit.mi]
+                const piece = String(obj.text || "")
+                if (piece.length) {
+                    updateMessage(hit.ci, hit.mi, {
+                        thinking: (cur.thinking || "") + piece
+                    })
+                }
+            }
+            return
+        }
+
         if (type === "chat" || type === "done") {
             if (obj.id === testRequestId) {
                 testRunning = false
@@ -1003,6 +1246,11 @@ Singleton {
                 return
             }
             failRequest(obj.id, obj.message || "Request failed.")
+            return
+        }
+
+        if (type === "plan") {
+            applyPlanEvent(obj)
             return
         }
 
@@ -1126,7 +1374,7 @@ Singleton {
     // ───────────── persistence ─────────────
 
     function scheduleHistorySave() {
-        if (!historyLoaded)
+        if (!historyLoaded || !historyWritable)
             return
         saveHistoryTimer.restart()
     }
@@ -1138,34 +1386,90 @@ Singleton {
     }
 
     function loadHistory(json) {
+        let trusted = false
+        let loaded = []
+        let loadedActive = ""
         try {
             const data = JSON.parse(json)
+            if (!data || typeof data !== "object" || !Array.isArray(data.conversations))
+                throw new Error("history has no conversations list")
             const list = data.conversations
-            if (Array.isArray(list) && list.length) {
-                conversations = list.map(c => ({
-                    id: c.id || ("c" + Math.random().toString(36).slice(2, 8)),
-                    title: c.title || "New chat",
-                    created: c.created || Date.now(),
-                    updated: c.updated || Date.now(),
-                    messages: Array.isArray(c.messages)
-                        ? c.messages.filter(m => !(m.pending && m.role === "assistant")).map(cleanMessage)
-                        : []
-                }))
-                const wanted = data.activeId
-                activeId = conversations.some(c => c.id === wanted) ? wanted : conversations[0].id
+            for (let i = 0; i < list.length; i++) {
+                const c = list[i]
+                if (!c || typeof c !== "object")
+                    throw new Error("history contains an invalid conversation")
+                if (c.messages !== undefined && !Array.isArray(c.messages))
+                    throw new Error("history conversation has invalid messages")
             }
-        } catch (e) {}
+            loaded = list.map(c => ({
+                id: c.id || ("c" + Math.random().toString(36).slice(2, 8)),
+                title: c.title || "New chat",
+                created: c.created || Date.now(),
+                updated: c.updated || Date.now(),
+                messages: Array.isArray(c.messages)
+                    ? c.messages.filter(m => m && !(m.pending && m.role === "assistant")).map(cleanMessage)
+                    : []
+            }))
+            if (loaded.length) {
+                const wanted = data.activeId
+                loadedActive = loaded.some(c => c.id === wanted) ? wanted : loaded[0].id
+            }
+            trusted = true
+        } catch (e) {
+            console.warn("[HexinAgent] could not read chat history:", e)
+        }
+        if (trusted) {
+            conversations = loaded
+            activeId = loadedActive
+        }
         historyLoaded = true
+        historyTrusted = trusted
+        historyWritable = trusted
+        if (conversations.length === 0)
+            newChat()
+        if (historyTrusted)
+            scheduleAttachmentCleanup()
+    }
+
+    function loadHistoryFailed(error) {
+        historyLoaded = true
+        historyTrusted = false
+        // A brand-new install has no history file yet, so new conversations
+        // can still be saved. Any other failure keeps the existing file and
+        // its attachment references untouched.
+        historyWritable = error === FileViewError.FileNotFound
+        if (!historyWritable)
+            console.warn("[HexinAgent] could not load chat history; keeping saved attachments:", error)
         if (conversations.length === 0)
             newChat()
     }
 
+    function cleanPlanSteps(steps) {
+        const out = []
+        if (!Array.isArray(steps))
+            return out
+        for (let i = 0; i < steps.length; i++) {
+            const s = steps[i] || {}
+            const title = String(s.title || "").trim()
+            if (!title.length)
+                continue
+            out.push({
+                title: title,
+                status: (s.status === "completed" || s.status === "in_progress") ? s.status : "pending"
+            })
+        }
+        return out
+    }
+
     function cleanMessage(m) {
         const interrupted = m.pending === true
+        const role = m.role || "assistant"
         return {
-            role: m.role || "assistant",
-            title: interrupted && m.role === "tool" ? "Interrupted" : (m.title || ""),
+            role: role,
+            title: interrupted && role === "tool" ? "Interrupted" : (m.title || ""),
             content: m.content || "",
+            steps: role === "plan" ? cleanPlanSteps(m.steps) : [],
+            requestId: m.requestId || "",
             code: m.code || "",
             output: m.output || "",
             exitCode: (typeof m.exitCode === "number" ? m.exitCode : null),
@@ -1178,6 +1482,11 @@ Singleton {
             inputSecret: false,
             denied: m.denied === true,
             ok: m.ok !== false,
+            thinking: m.thinking || "",
+            attachments: Array.isArray(m.attachments)
+                ? m.attachments.filter(p => typeof p === "string" && p.length)
+                : [],
+            imagePath: m.imagePath || "",
             ts: m.ts || Date.now(),
             error: m.error === true || interrupted
         }
@@ -1206,6 +1515,8 @@ Singleton {
     }
 
     function saveHistory() {
+        if (!historyLoaded || !historyWritable)
+            return
         historyFile.setText(JSON.stringify({
             version: 1,
             activeId: activeId,
@@ -1374,13 +1685,29 @@ Singleton {
         onTriggered: root.saveSettings()
     }
 
+    // Delete attachment copies that no conversation (or pending composer)
+    // references any more. Referenced paths are sent as JSON on stdin so long
+    // histories do not overflow the process argument list.
+    Process {
+        id: attachmentCleanup
+        running: false
+        command: ["python3", root.clipScript, "--cleanup"]
+        stdinEnabled: true
+        onStarted: attachmentCleanup.write(JSON.stringify(root.attachmentCleanupRefs || []) + "\n")
+        onExited: {
+            attachmentCleanup.running = false
+            if (root.attachmentCleanupQueued)
+                Qt.callLater(root.runAttachmentCleanup)
+        }
+    }
+
     FileView {
         id: historyFile
         path: root.historyPath
         blockLoading: true
         printErrors: false
         onLoaded: root.loadHistory(text())
-        onLoadFailed: root.loadHistory("")
+        onLoadFailed: error => root.loadHistoryFailed(error)
         onSaved: Quickshell.execDetached(["chmod", "600", root.historyPath])
         onSaveFailed: error => console.warn("[HexinAgent] history save failed:", error)
     }

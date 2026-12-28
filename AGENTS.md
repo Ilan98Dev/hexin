@@ -94,7 +94,7 @@ HEXIN_SIM_FAIL=1 ./hexin-installer --sim
 HEXIN_SIM_FAIL=1 ./hexin-shell-installer --sim
 
 # Package
-PKGREL=1 ./scripts/build-package.sh
+./scripts/build-package.sh                      # uses PKGBUILD pkgrel
 ./scripts/publish-repo.sh --yes                 # publishes hexin-bin repo branch
 
 # Optional full-disk backend test in a privileged container (cached rootfs)
@@ -131,6 +131,14 @@ PKGREL=1 ./scripts/build-package.sh
   with **N** default whenever `~/.config/hypr` already exists. `--force` must
   not bypass the question; a missing tree is created without prompting.
 - **`hexin update`** must always run `hexin materialize --force` last.
+- `hexin materialize` only writes `~/.config` and `~/.local/bin`; never let it
+  touch `/usr/share/{sddm,plymouth}/themes/hexin`. The locally customisable
+  system theme files (recolourable Plymouth sprites, SDDM `theme.conf` and
+  `background.jpg`) are listed in `PKGBUILD` `backup=()` so package upgrades
+  preserve local edits.
+- **`hexin shell run`** launches detached in the background (logged to
+  `~/.local/state/hexin/shell.log`); `--foreground` keeps it attached, and
+  `--daemon` remains a hidden compatibility alias.
 - The grouped `hexin shell|panel|desktop|agent|config|system` CLI is the
   canonical command surface. Keep the top-level `update`, `materialize`,
   `doctor`, `backup` and `restore` aliases working — the installers and

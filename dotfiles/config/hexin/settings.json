@@ -92,10 +92,15 @@
         "welcomeSeen": false
     },
     "hexinAgent": {
+        "approveCommands": true,
+        "approveFiles": true,
+        "approveInput": false,
+        "approveProjects": true,
         "commands": true,
         "enabled": true,
         "files": true,
         "mouse": true,
+        "neon": true,
         "packages": true,
         "projects": true,
         "screenshots": true,

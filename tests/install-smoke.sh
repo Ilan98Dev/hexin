@@ -72,6 +72,62 @@ check "simulation installs the shell stack" 'grep -q "hyprland quickshell hexin"
 check "simulation leaves pacman.conf alone" 'cmp -s "$WORK/pacman.conf" "$WORK/pacman.before"'
 check "simulation leaves HOME untouched" '[ -z "$(find "$WORK/home" -mindepth 1 -print -quit)" ]'
 
+echo "== package system theme backups"
+pkgbuild="$REPO/hexin-bin/hexin-build/PKGBUILD"
+sed -n '/^backup=(/,/^)/p' "$pkgbuild" >"$WORK/pkg-backup.txt"
+check "PKGBUILD declares a backup array" '[ -s "$WORK/pkg-backup.txt" ]'
+ply_ok=1
+for base in bullets.png caret.png glow.png progress-fill.png; do
+  grep -q "usr/share/plymouth/themes/hexin/$base" "$WORK/pkg-backup.txt" || ply_ok=0
+done
+check "PKGBUILD backs up the recolourable Plymouth sprites" '[ "$ply_ok" -eq 1 ]'
+sddm_ok=1
+for base in background.jpg theme.conf; do
+  grep -q "usr/share/sddm/themes/hexin/$base" "$WORK/pkg-backup.txt" || sddm_ok=0
+done
+check "PKGBUILD backs up the mutable SDDM theme files" '[ "$sddm_ok" -eq 1 ]'
+check "PKGBUILD does not mark theme code/layout files as backup" \
+  '! grep -qE "hexin\.script|Main\.qml|hexin\.plymouth" "$WORK/pkg-backup.txt"'
+check "install-sddm.sh preserves modified theme files unless --force" \
+  'grep -q "keeping existing" "$REPO/scripts/install-sddm.sh" && grep -q -- "--force" "$REPO/scripts/install-sddm.sh"'
+check "plymouth install.sh preserves modified theme files unless --force" \
+  'grep -q "keeping existing" "$REPO/plymouth/hexin/install.sh" && grep -q -- "--force" "$REPO/plymouth/hexin/install.sh"'
+
+if command -v unshare >/dev/null 2>&1 && unshare -r true >/dev/null 2>&1; then
+  mkdir -p "$WORK/theme-bin" "$WORK/plythemes" "$WORK/sddm-theme" "$WORK/sddm-conf"
+  printf '#!/bin/sh\nexit 0\n' >"$WORK/theme-bin/plymouth-set-default-theme"
+  chmod 0755 "$WORK/theme-bin/plymouth-set-default-theme"
+  install_ply() {
+    env -i HOME="$WORK/home" PATH="$WORK/theme-bin:/usr/bin:/bin" \
+      HEXIN_PLYMOUTH_DIR="$WORK/plythemes" \
+      unshare -r bash "$REPO/plymouth/hexin/install.sh" "$@" >/dev/null 2>&1
+  }
+  install_ply --no-initrd
+  printf 'custom-plymouth\n' >"$WORK/plythemes/glow.png"
+  install_ply --no-initrd
+  check "plymouth install.sh keeps a modified sprite" \
+    'grep -qx custom-plymouth "$WORK/plythemes/glow.png"'
+  install_ply --no-initrd --force
+  check "plymouth install.sh --force restores the sprite" \
+    'cmp -s "$REPO/plymouth/hexin/glow.png" "$WORK/plythemes/glow.png"'
+
+  install_sddm() {
+    env -i HOME="$WORK/home" PATH="/usr/bin:/bin" \
+      HEXIN_SDDM_DIR="$WORK/sddm-theme" HEXIN_SDDM_CONF="$WORK/sddm-conf/hexin-theme.conf" \
+      unshare -r bash "$REPO/scripts/install-sddm.sh" "$@" >/dev/null 2>&1
+  }
+  install_sddm
+  printf '[General]\naccent=#123456\n' >"$WORK/sddm-theme/theme.conf"
+  install_sddm
+  check "install-sddm.sh keeps a modified theme.conf" \
+    'grep -qx "accent=#123456" "$WORK/sddm-theme/theme.conf"'
+  install_sddm --force
+  check "install-sddm.sh --force restores theme.conf" \
+    'cmp -s "$REPO/sddm/hexin/theme.conf" "$WORK/sddm-theme/theme.conf"'
+else
+  skip "user namespaces unavailable; skipping system theme install preservation checks"
+fi
+
 echo "== Hexin repository contract"
 printf '[options]\nHoldPkg = pacman glibc\n' >"$WORK/pacman.conf"
 shell_sim "$WORK/pacman.conf" "$WORK/repo.log" HEXIN_REPO_DRY_RUN=1

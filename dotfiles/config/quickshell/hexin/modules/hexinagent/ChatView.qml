@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
 import qs.config
 import qs.services
 import qs.components
@@ -43,15 +45,202 @@ Item {
         else if (added === 1)
             bulkAppend = false
 
+        // ListModel roles must keep one type. Storing the message object
+        // directly makes Qt infer a List role on some builds and then reject
+        // every update as a VariantMap; a JSON string is always a string and
+        // parses back into the same plain data the chat history uses.
         for (let i = 0; i < msgs.length; i++) {
             if (i < messageModel.count) {
                 if (syncedMessages[i] !== msgs[i])
-                    messageModel.setProperty(i, "msg", msgs[i])
+                    messageModel.setProperty(i, "payload", JSON.stringify(msgs[i]))
             } else {
-                messageModel.append({ msg: msgs[i] })
+                messageModel.append({ payload: JSON.stringify(msgs[i]) })
             }
         }
         syncedMessages = msgs.slice()
+    }
+
+    property string clipboardOut: ""
+    property string clipboardErr: ""
+    property var importQueue: []
+    property var importPaths: []
+    property string importErr: ""
+    property bool pasteQueued: false
+
+    function pickImages() {
+        if (imagePicker.running)
+            return
+        imagePicker.command = ["sh", "-c",
+            'd="$HOME"; if command -v zenity >/dev/null 2>&1; then ' +
+            'exec zenity --file-selection --multiple --separator="|" ' +
+            '--title="Attach images" ' +
+            '--file-filter="Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp" --filename="$d/"; ' +
+            'elif command -v kdialog >/dev/null 2>&1; then ' +
+            'exec kdialog --getopenfilename "$d" ' +
+            '"Images (*.png *.jpg *.jpeg *.webp *.gif *.bmp)" --multiple --separator "|"; ' +
+            'else exit 127; fi']
+        imagePicker.running = true
+    }
+
+    function pasteClipboard() {
+        if (clipboardPaste.running) {
+            composer.pasteText()
+            return
+        }
+        // Never write a new clip-* file while cleanup is scanning the folder;
+        // resume as soon as the cleanup process exits.
+        if (HexinAgent.attachmentCleanupRunning) {
+            pasteQueued = true
+            return
+        }
+        startClipboardPaste()
+    }
+
+    function startClipboardPaste() {
+        if (clipboardPaste.running || HexinAgent.attachmentCleanupRunning)
+            return
+        pasteQueued = false
+        clipboardOut = ""
+        clipboardErr = ""
+        HexinAgent.beginAttachmentOperation()
+        clipboardPaste.running = true
+    }
+
+    function finishClipboardPaste(code) {
+        try {
+            if (code === 0) {
+                const path = clipboardOut.trim()
+                if (path.length) {
+                    const before = (HexinAgent.pendingAttachments || []).length
+                    HexinAgent.addPendingAttachments([path])
+                    if ((HexinAgent.pendingAttachments || []).length === before && before >= 8)
+                        Notifs.notify("Image limit reached", "A message can carry up to 8 images.", "dialog-information")
+                }
+            } else if (code === 3) {
+                composer.pasteText()
+            } else if (code === 4) {
+                composer.pasteText()
+                Notifs.notify("Image paste needs wl-clipboard", "Install wl-clipboard so HexinAgent can read images from the clipboard.", "dialog-information")
+            } else {
+                const detail = clipboardErr.trim()
+                Notifs.notify("Could not paste image", detail.length ? detail : "The clipboard image could not be read.", "dialog-information")
+            }
+        } finally {
+            // The output path (or failure) has been handled. Only now may a
+            // queued cleanup run again.
+            HexinAgent.endAttachmentOperation()
+        }
+    }
+
+    function importPickedImages(paths) {
+        if (!Array.isArray(paths) || !paths.length)
+            return
+        importQueue = importQueue.concat(paths)
+        runImageImport()
+    }
+
+    function runImageImport() {
+        if (imageImport.running || !importQueue.length || HexinAgent.attachmentCleanupRunning)
+            return
+        const batch = importQueue
+        importQueue = []
+        importPaths = []
+        importErr = ""
+        imageImport.command = ["python3", HexinAgent.clipScript, "--import"].concat(batch)
+        HexinAgent.beginAttachmentOperation()
+        imageImport.running = true
+    }
+
+    function finishImageImport(code) {
+        try {
+            const paths = importPaths || []
+            importPaths = []
+            if (paths.length)
+                HexinAgent.addPendingAttachments(paths)
+            if (code !== 0) {
+                const detail = importErr.trim()
+                Notifs.notify("Could not attach image", detail.length ? detail : "The selected image could not be copied.", "dialog-information")
+            }
+        } finally {
+            importErr = ""
+            HexinAgent.endAttachmentOperation()
+        }
+        if (importQueue.length)
+            Qt.callLater(root.runImageImport)
+    }
+
+    function resumeAttachmentWork() {
+        if (pasteQueued && !clipboardPaste.running
+                && !HexinAgent.attachmentCleanupRunning)
+            startClipboardPaste()
+        if (importQueue.length && !imageImport.running
+                && !HexinAgent.attachmentCleanupRunning)
+            runImageImport()
+    }
+
+    // Reads the clipboard through wl-paste; images become attachments and
+    // anything else is handed back to the editor as a normal text paste.
+    Process {
+        id: clipboardPaste
+        running: false
+        command: ["python3", HexinAgent.clipScript]
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.clipboardOut = text
+        }
+        stderr: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.clipboardErr = text
+        }
+        // Let both collectors deliver their last chunk before reading them.
+        onExited: (code, status) => Qt.callLater(() => root.finishClipboardPaste(code))
+    }
+
+    Process {
+        id: imagePicker
+        running: false
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                const raw = text.trim()
+                if (!raw.length)
+                    return
+                const paths = raw.split("|")
+                    .map(p => p.trim())
+                    .filter(p => p.length)
+                if (paths.length)
+                    root.importPickedImages(paths)
+            }
+        }
+
+        onExited: (code, status) => {
+            if (code === 127)
+                Notifs.notify("No image picker found", "Install zenity or kdialog to attach images in HexinAgent.", "dialog-information");
+        }
+    }
+
+    // Image files chosen in the picker are copied into the persistent agent
+    // store before attaching, so moving the original later does not break the
+    // conversation's history.
+    Process {
+        id: imageImport
+        running: false
+
+        stdout: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: {
+                root.importPaths = text.split(/\r?\n/)
+                    .map(p => p.trim())
+                    .filter(p => p.length)
+            }
+        }
+        stderr: StdioCollector {
+            waitForEnd: true
+            onStreamFinished: root.importErr = text
+        }
+        onExited: (code, status) => Qt.callLater(() => root.finishImageImport(code))
     }
 
     Component.onCompleted: syncMessages()
@@ -60,6 +249,10 @@ Item {
         target: HexinAgent
         function onMessagesChanged() {
             root.syncMessages();
+        }
+        function onAttachmentCleanupRunningChanged() {
+            if (!HexinAgent.attachmentCleanupRunning)
+                Qt.callLater(root.resumeAttachmentWork)
         }
     }
 
@@ -111,8 +304,16 @@ Item {
             }
 
             Txt {
-                text: !HexinAgent.enabled ? "off" : (HexinAgent.runningCommand ? "running…" : (HexinAgent.busy ? "thinking…" : (HexinAgent.modelReady ? "ready" : "needs a key")))
-                color: HexinAgent.enabled ? Theme.subtext : Theme.red
+                Layout.maximumWidth: 230
+                elide: Text.ElideRight
+                text: !HexinAgent.enabled ? "off"
+                    : (HexinAgent.runningCommand ? "running…"
+                    : (HexinAgent.busy
+                        ? (HexinAgent.activeStepTitle.length ? HexinAgent.activeStepTitle : "thinking…")
+                        : (HexinAgent.modelReady ? "ready" : "needs a key")))
+                color: HexinAgent.enabled
+                    ? (HexinAgent.busy && HexinAgent.activeStepTitle.length ? Theme.accent : Theme.subtext)
+                    : Theme.red
                 font.pixelSize: Theme.fontSmall
             }
 
@@ -162,14 +363,23 @@ Item {
                 delegate: Item {
                     id: delegateRoot
 
-                    required property var msg
+                    required property string payload
                     required property int index
+                    readonly property var msg: {
+                        try {
+                            return JSON.parse(payload);
+                        } catch (e) {
+                            return ({});
+                        }
+                    }
+                    readonly property bool isPlan: msg.role === "plan"
 
                     width: stream.width
-                    height: bubble.implicitHeight
+                    height: isPlan ? planCard.implicitHeight : bubble.implicitHeight
 
                     ChatBubble {
                         id: bubble
+                        visible: !delegateRoot.isPlan
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: Math.min(820, parent.width - 48)
                         maxWidth: width
@@ -180,6 +390,17 @@ Item {
                         onRunRequested: code => HexinAgent.approveCommand(code)
                         onToolDecision: (callId, approved) => HexinAgent.approveTool(callId, approved)
                         onInputSubmitted: (callId, value, cancelled) => HexinAgent.submitInput(callId, value, cancelled)
+                    }
+
+                    PlanCard {
+                        id: planCard
+                        visible: delegateRoot.isPlan
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(820, parent.width - 48)
+                        message: delegateRoot.msg
+                        index: delegateRoot.index
+                        stagger: root.bulkAppend
+                        showTime: true
                     }
                 }
             }
@@ -376,7 +597,7 @@ Item {
 
             Txt {
                 Layout.fillWidth: true
-                text: "Turn it back on in Settings → HexinAgent. The same page has the per-feature switches for projects, commands, files, packages, web, screenshots and the mouse."
+                text: "Turn it back on in Settings → HexinAgent. The same page has the per-feature switches for projects, commands, files, packages, web, screenshots, keyboard & mouse and neon lights, plus the approval choices."
                 color: Theme.subtext
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
@@ -456,8 +677,12 @@ Item {
             canStop: HexinAgent.busy && !HexinAgent.runningCommand
             hint: HexinAgent.runningCommand ? "Running the approved command…" : ""
             modelLabel: HexinAgent.settings.model || ""
+            attachments: HexinAgent.pendingAttachments
             onSend: text => HexinAgent.sendMessage(text)
             onStop: HexinAgent.stop()
+            onAttachRequested: root.pickImages()
+            onPasteRequested: root.pasteClipboard()
+            onRemoveAttachment: index => HexinAgent.removePendingAttachment(index)
         }
     }
 

@@ -485,6 +485,49 @@ mod tests {
     }
 
     #[test]
+    fn shell_run_detaches_by_default_and_keeps_compat_flags() {
+        let default = Cli::try_parse_from(["hexin", "shell", "run"]).unwrap();
+        match default.command {
+            Commands::Shell {
+                action:
+                    ShellAction::Run {
+                        foreground, daemon, ..
+                    },
+            } => {
+                assert!(!foreground);
+                assert!(!daemon);
+            }
+            _ => panic!("expected shell run"),
+        }
+
+        let legacy_daemon = Cli::try_parse_from(["hexin", "shell", "run", "--daemon"]).unwrap();
+        match legacy_daemon.command {
+            Commands::Shell {
+                action:
+                    ShellAction::Run {
+                        foreground, daemon, ..
+                    },
+            } => {
+                assert!(!foreground);
+                assert!(daemon);
+            }
+            _ => panic!("expected shell run --daemon"),
+        }
+
+        let foreground = Cli::try_parse_from(["hexin", "shell", "run", "--foreground"]).unwrap();
+        match foreground.command {
+            Commands::Shell {
+                action: ShellAction::Run { foreground, .. },
+            } => assert!(foreground),
+            _ => panic!("expected shell run --foreground"),
+        }
+
+        assert!(
+            Cli::try_parse_from(["hexin", "shell", "run", "--daemon", "--foreground"]).is_err()
+        );
+    }
+
+    #[test]
     fn grouped_commands_and_compat_aliases_parse() {
         assert!(Cli::try_parse_from(["hexin", "shell", "status", "--json"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "panel", "toggle", "control"]).is_ok());
