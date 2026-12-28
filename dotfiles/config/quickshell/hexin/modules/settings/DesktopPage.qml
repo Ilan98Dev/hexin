@@ -230,15 +230,6 @@ SettingsPage {
     }
 
     SettingRow {
-        title: "24-hour time"
-
-        Toggle {
-            checked: Config.desktop.clock24h
-            onToggled: v => Config.desktop.clock24h = v
-        }
-    }
-
-    SettingRow {
         title: "Seconds"
 
         Toggle {
@@ -255,7 +246,7 @@ SettingsPage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.subtext
-            text: "Right-click any widget on the desktop to change its clock style or size, reset its position, or hide it. The clock text aligns to the nearest side of the screen as you move it."
+            text: "Right-click any widget on the desktop to change its clock style or size, reset its position, or hide it. The clock text aligns to the nearest side of the screen as you move it. 12/24-hour format is shared with the rest of the shell in Settings ▸ Date & Time."
         }
     }
 }

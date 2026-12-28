@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.config
+import qs.services
 import qs.components
 
 // The visible task list written by the agent's update_plan tool. One card per
@@ -112,7 +113,7 @@ Item {
 
                 Txt {
                     visible: root.showTime && (root.message.ts || 0) > 0
-                    text: "· " + Qt.formatDateTime(new Date(root.message.ts || 0), "hh:mm")
+                    text: "· " + Time.formatTime(new Date(root.message.ts || 0), false)
                     color: Theme.subtext
                     font.pixelSize: Theme.fontSmall - 1
                 }

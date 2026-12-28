@@ -43,8 +43,8 @@ Singleton {
     property int repoUpdates: 0
     property int aurUpdates: 0
     property int flatpakUpdates: 0
-    property string updatesCheckedAt: (Config.system.lastUpdateCheck || 0) > 0
-        ? Qt.formatDateTime(new Date(Config.system.lastUpdateCheck), "MMM d, HH:mm")
+    readonly property string updatesCheckedAt: (Config.system.lastUpdateCheck || 0) > 0
+        ? Time.formatShortDateTime(new Date(Config.system.lastUpdateCheck))
         : ""
     property string updatesError: ""
 
@@ -285,7 +285,6 @@ Singleton {
         }
 
         root.updatesKnown = true;
-        root.updatesCheckedAt = Qt.formatDateTime(new Date(), "MMM d, HH:mm");
         root.maybeNotify();
     }
 

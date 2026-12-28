@@ -8,8 +8,21 @@ Singleton {
     id: root
 
     readonly property date date: clock.date
+    readonly property bool clock24h: Config.general.clock24h
 
-    readonly property string timeString: Qt.formatDateTime(date, Config.bar.clock24h ? (Config.bar.clockSeconds ? "HH:mm:ss" : "HH:mm") : (Config.bar.clockSeconds ? "h:mm:ss AP" : "h:mm AP"))
+    function formatTime(when, seconds) {
+        const d = when || date;
+        if (clock24h)
+            return Qt.formatDateTime(d, seconds ? "HH:mm:ss" : "HH:mm");
+        return Qt.formatDateTime(d, seconds ? "h:mm:ss AP" : "h:mm AP");
+    }
+
+    function formatShortDateTime(when) {
+        const d = when || date;
+        return Qt.formatDateTime(d, clock24h ? "MMM d, HH:mm" : "MMM d, h:mm AP");
+    }
+
+    readonly property string timeString: formatTime(date, Config.bar.clockSeconds)
     readonly property string dateString: Qt.formatDateTime(date, Config.bar.dateFormat)
 
     SystemClock {

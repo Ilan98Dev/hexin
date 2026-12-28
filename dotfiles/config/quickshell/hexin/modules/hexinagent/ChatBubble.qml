@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.config
+import qs.services
 import qs.components
 
 // One chat message.
@@ -317,7 +318,7 @@ Item {
 
                 Txt {
                     visible: root.showTime && (root.message.ts || 0) > 0
-                    text: "· " + Qt.formatDateTime(new Date(root.message.ts || 0), "hh:mm")
+                    text: "· " + Time.formatTime(new Date(root.message.ts || 0), false)
                     color: Theme.subtext
                     font.pixelSize: Theme.fontSmall - 1
                 }
