@@ -53,7 +53,23 @@ Singleton {
     // Older configs called the built-in wallpaper "art". It has been replaced
     // by the bundled picture, so fold the old value forward when the file
     // loads (the adapter write below is debounced like any other edit).
-    function migrate() {
+    function migrate(raw) {
+        // Clock format used to live separately on the bar and desktop clock.
+        // Fold the old bar preference into the single global setting once.
+        let saved = null;
+        try {
+            saved = JSON.parse(raw);
+        } catch (e) {}
+        if (saved && typeof saved === "object"
+                && (!saved.general || saved.general.clock24h === undefined)) {
+            let legacy;
+            if (saved.bar && typeof saved.bar.clock24h === "boolean")
+                legacy = saved.bar.clock24h;
+            else if (saved.desktop && typeof saved.desktop.clock24h === "boolean")
+                legacy = saved.desktop.clock24h;
+            if (legacy !== undefined)
+                general.clock24h = legacy;
+        }
         // The house palette used to be called UnityOS; keep old settings files
         // working after the rename.
         if (appearance.preset === "UnityOS")
@@ -96,7 +112,7 @@ Singleton {
         printErrors: false
 
         onFileChanged: reload()
-        onLoaded: root.migrate()
+        onLoaded: root.migrate(text())
         onAdapterUpdated: saveTimer.restart()
         onLoadFailed: error => {
             if (error === FileViewError.FileNotFound && !root.resetting) {
@@ -156,7 +172,6 @@ Singleton {
                 property bool showUpdates: true
                 // Appears only while Game Mode is active.
                 property bool showGameMode: true
-                property bool clock24h: true
                 property bool clockSeconds: false
                 property string dateFormat: "ddd d MMM"
                 property string leftOrder: "launcher,workspaces,windowTitle"
@@ -222,7 +237,6 @@ Singleton {
                 property bool showMedia: true
                 property bool showBattery: false
                 property string clockStyle: "horizontal" // horizontal | vertical | cookie
-                property bool clock24h: false
                 property bool clockSeconds: false
                 property real scale: 1.0
                 property real clockScale: 1.0
@@ -288,6 +302,9 @@ Singleton {
             }
 
             property JsonObject general: JsonObject {
+                // Global 12/24-hour clock preference used by the bar,
+                // calendar, desktop clock, lock screen and timestamps.
+                property bool clock24h: true
                 property bool weekStartsMonday: true
                 property bool osd: true
                 property int osdTimeout: 1500

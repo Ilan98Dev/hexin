@@ -25,7 +25,6 @@
     },
     "bar": {
         "centerOrder": "clock",
-        "clock24h": true,
         "clockSeconds": false,
         "dateFormat": "ddd d MMM",
         "enabled": true,
@@ -67,7 +66,6 @@
     },
     "desktop": {
         "batteryScale": 1.0,
-        "clock24h": false,
         "clockScale": 1.0,
         "clockSeconds": false,
         "clockStyle": "horizontal",
@@ -86,6 +84,7 @@
         "statsScale": 1.0
     },
     "general": {
+        "clock24h": true,
         "osd": true,
         "osdTimeout": 1500,
         "weekStartsMonday": true,

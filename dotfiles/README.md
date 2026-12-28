@@ -367,7 +367,9 @@ nearest side of the screen as you move it, and has three faces: **Horizontal**
 (classic digital), **Vertical** (the Pixel clock — four oversized digits in a
 2×2 block) and **Cookie** (the Material You analog face). Global scale, per-widget sizes, opacity and the clock
 face are all in Settings, and right-clicking a widget opens the same controls
-plus reset-position and hide. The widgets follow the active palette, including
+plus reset-position and hide. The global 12/24-hour clock format lives in
+Settings → Date & Time and applies to the bar, desktop clock, lock screen,
+calendar and timestamps. The widgets follow the active palette, including
 Auto (Matugen).
 
 They live on their own layer between the wallpaper and normal windows. The layer

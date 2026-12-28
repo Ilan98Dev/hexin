@@ -58,12 +58,22 @@ SettingsPage {
     }
 
     SettingRow {
-        title: "24-hour time"
-        description: "Used by the bar, the desktop clock and the lock screen."
+        title: "Time format"
+        description: "Global 12/24-hour format for the bar, calendar, desktop clock, lock screen and timestamps."
 
-        Toggle {
-            checked: Config.bar.clock24h
-            onToggled: v => Config.bar.clock24h = v
+        Segmented {
+            options: [
+                {
+                    label: "12-hour",
+                    value: false
+                },
+                {
+                    label: "24-hour",
+                    value: true
+                }
+            ]
+            current: Config.general.clock24h
+            onSelected: v => Config.general.clock24h = v
         }
     }
 

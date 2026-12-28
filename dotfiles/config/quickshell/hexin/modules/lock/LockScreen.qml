@@ -256,7 +256,7 @@ Rectangle {
         }
 
         Text {
-            text: Qt.formatDateTime(clock.date, "HH:mm")
+            text: Time.formatTime(clock.date, false)
             color: root.fg
             font.family: Theme.font
             font.pixelSize: Math.round(96 * root.s)

@@ -56,11 +56,11 @@ Variants {
             precision: Config.desktop.clockSeconds ? SystemClock.Seconds : SystemClock.Minutes
         }
 
-        readonly property string timeText: Qt.formatDateTime(clock.date, Config.desktop.clock24h ? (Config.desktop.clockSeconds ? "HH:mm:ss" : "HH:mm") : (Config.desktop.clockSeconds ? "h:mm:ss AP" : "h:mm AP"))
+        readonly property string timeText: Time.formatTime(clock.date, Config.desktop.clockSeconds)
         readonly property string dateText: Qt.formatDateTime(clock.date, "dddd d MMMM")
         readonly property string shortDateText: Qt.formatDateTime(clock.date, "d MMM")
         // Four glyphs for the Pixel face, zero-padded so 3:28 AM reads 0328.
-        readonly property string digitsText: Qt.formatDateTime(clock.date, Config.desktop.clock24h ? "HHmm" : "hhmm")
+        readonly property string digitsText: Qt.formatDateTime(clock.date, Time.clock24h ? "HHmm" : "hhmm")
 
         // ── wallpaper-aware clock colour ──────────────────────────────
         // The clock sits straight on the wallpaper, so pick black or white
