@@ -1,0 +1,111 @@
+// Hexin — Niri keybinds (mirrors dotfiles/config/hypr/hexin/90-keybinds.lua)
+// Mod is Super on TTY/DRM and Alt when running nested.
+
+binds {
+    // ── Hexin shell panels & overlays ─────────────────────────────
+    Mod+C hotkey-overlay-title="Control centre" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "control"; }
+    Mod+Escape hotkey-overlay-title="Control centre" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "control"; }
+    Mod+N hotkey-overlay-title="Notifications" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "notifications"; }
+    Mod+W hotkey-overlay-title="Wallpaper switcher" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "wallpaper"; }
+    Mod+Comma hotkey-overlay-title="Settings" { spawn "qs" "ipc" "-c" "hexin" "call" "settings" "toggle"; }
+    Mod+L hotkey-overlay-title="Lock screen" { spawn "qs" "ipc" "-c" "hexin" "call" "shell" "lock"; }
+    Mod+Shift+N hotkey-overlay-title="Do Not Disturb" { spawn "qs" "ipc" "-c" "hexin" "call" "notifications" "toggleDnd"; }
+    Mod+Shift+B hotkey-overlay-title="Reload shell" { spawn "qs" "ipc" "-c" "hexin" "call" "shell" "reload"; }
+    Mod+T hotkey-overlay-title="HexinAgent" { spawn "qs" "ipc" "-c" "hexin" "call" "hexinagent" "toggle"; }
+    Mod+K hotkey-overlay-title="Keybind cheatsheet" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "keybinds"; }
+    Mod+Space hotkey-overlay-title="App launcher" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "launcher"; }
+    Alt+Space hotkey-overlay-title="Spotlight search" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "spotlight"; }
+    Mod+V hotkey-overlay-title="Clipboard history" { spawn "qs" "ipc" "-c" "hexin" "call" "panels" "toggle" "clipboard"; }
+    Mod+Shift+G hotkey-overlay-title="Game mode" { spawn "qs" "ipc" "-c" "hexin" "call" "actions" "gameMode"; }
+
+    // ── Niri overview & compositor ────────────────────────────────
+    Mod+O repeat=false hotkey-overlay-title="Toggle overview" { toggle-overview; }
+    Mod+Tab repeat=false hotkey-overlay-title="Toggle overview" { toggle-overview; }
+    Mod+Shift+Slash { show-hotkey-overlay; }
+    Mod+Shift+E { quit; }
+
+    // ── Applications ──────────────────────────────────────────────
+    Mod+Return hotkey-overlay-title="Terminal (kitty)" { spawn "kitty" "-1"; }
+    Mod+B hotkey-overlay-title="Browser (Zen)" { spawn "zen-browser"; }
+    Mod+E hotkey-overlay-title="Files (Nautilus)" { spawn "nautilus"; }
+    Mod+Shift+D hotkey-overlay-title="Messages (Vesktop)" { spawn "vesktop"; }
+    Mod+Shift+M hotkey-overlay-title="Music (Spotify)" { spawn "spotify-launcher"; }
+
+    // ── Windows & columns ─────────────────────────────────────────
+    Mod+Q repeat=false { close-window; }
+    Mod+F { fullscreen-window; }
+    Mod+Shift+F { maximize-column; }
+    Mod+A { toggle-window-floating; }
+    Mod+R { switch-preset-column-width; }
+    Mod+Shift+R { reset-window-height; }
+    Mod+J { consume-or-expel-window-right; }
+    Mod+Shift+J { consume-or-expel-window-left; }
+
+    // Focus
+    Mod+Left  { focus-column-left; }
+    Mod+Right { focus-column-right; }
+    Mod+Up    { focus-window-up; }
+    Mod+Down  { focus-window-down; }
+
+    // Move
+    Mod+Alt+Left  { move-column-left; }
+    Mod+Alt+Right { move-column-right; }
+    Mod+Alt+Up    { move-window-up; }
+    Mod+Alt+Down  { move-window-down; }
+
+    // Resize
+    Mod+Ctrl+Left  { set-column-width "-5%"; }
+    Mod+Ctrl+Right { set-column-width "+5%"; }
+    Mod+Ctrl+Up    { set-window-height "-5%"; }
+    Mod+Ctrl+Down  { set-window-height "+5%"; }
+
+    // Center focused column
+    Mod+P { center-column; }
+
+    // ── Workspaces (1..10 mapped to 1..0) ─────────────────────────
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+    Mod+0 { focus-workspace 10; }
+
+    Mod+Alt+1 { move-column-to-workspace 1; }
+    Mod+Alt+2 { move-column-to-workspace 2; }
+    Mod+Alt+3 { move-column-to-workspace 3; }
+    Mod+Alt+4 { move-column-to-workspace 4; }
+    Mod+Alt+5 { move-column-to-workspace 5; }
+    Mod+Alt+6 { move-column-to-workspace 6; }
+    Mod+Alt+7 { move-column-to-workspace 7; }
+    Mod+Alt+8 { move-column-to-workspace 8; }
+    Mod+Alt+9 { move-column-to-workspace 9; }
+    Mod+Alt+0 { move-column-to-workspace 10; }
+
+    Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp   cooldown-ms=150 { focus-workspace-up; }
+    Mod+WheelScrollRight { focus-column-right; }
+    Mod+WheelScrollLeft  { focus-column-left; }
+
+    // ── Screenshots, recording & colour picker ────────────────────
+    Mod+Shift+S hotkey-overlay-title="Screenshot region" { spawn "sh" "-c" "mkdir -p \"$HOME/Pictures/Screenshots\" && f=\"$HOME/Pictures/Screenshots/$(date +%F_%H-%M-%S).png\" && g=$(slurp < /dev/null) && [ -n \"$g\" ] && grim -g \"$g\" - > \"$f\" && wl-copy < \"$f\" && qs ipc -c hexin call actions notify \"Screenshot\" \"Screenshot saved\""; }
+    Print hotkey-overlay-title="Screenshot screen" { screenshot-screen; }
+    Mod+Ctrl+S hotkey-overlay-title="Record region" { spawn "qs" "ipc" "-c" "hexin" "call" "recorder" "region"; }
+    Shift+Print hotkey-overlay-title="Record full screen" { spawn "qs" "ipc" "-c" "hexin" "call" "recorder" "fullscreen"; }
+    Mod+Shift+C hotkey-overlay-title="Pick a colour" { spawn "sh" "-c" "if command -v hyprpicker >/dev/null 2>&1; then hyprpicker -a; else niri msg pick-color; fi"; }
+
+    // ── Media, volume & brightness (driven by Hexin OSD) ──────────
+    XF86AudioRaiseVolume allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "audio" "up"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "audio" "down"; }
+    XF86AudioMute        allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "audio" "mute"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "audio" "micMute"; }
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "brightness" "up"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "brightness" "down"; }
+    XF86AudioPlay  allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "media" "playPause"; }
+    XF86AudioPause allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "media" "playPause"; }
+    XF86AudioNext  allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "media" "next"; }
+    XF86AudioPrev  allow-when-locked=true { spawn "qs" "ipc" "-c" "hexin" "call" "media" "previous"; }
+}

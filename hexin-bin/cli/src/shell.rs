@@ -693,6 +693,9 @@ pub fn cmd_status(json: bool) -> Result<()> {
     let hypr_active = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")
         .map(|v| !v.is_empty())
         .unwrap_or(false);
+    let niri_active = std::env::var_os("NIRI_SOCKET")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
     let log_path = shell_log_path()?;
     let cfg_path = settings_path()?;
     let (preset, wall_type) = read_theme_summary(&cfg_path);
@@ -711,7 +714,7 @@ pub fn cmd_status(json: bool) -> Result<()> {
             .map(|b| format!("\"{}\"", json_escape(b)))
             .unwrap_or_else(|| "null".to_string());
         println!(
-            "{{\n  \"version\": \"{}\",\n  \"quickshell\": \"{}\",\n  \"running\": {running},\n  \"pids\": [{}],\n  \"shell_dir\": \"{}\",\n  \"hyprland_session\": {hypr_active},\n  \"preset\": \"{}\",\n  \"wallpaper_type\": \"{}\",\n  \"settings_path\": \"{}\",\n  \"log_path\": \"{}\",\n  \"latest_backup\": {backup_json}\n}}",
+            "{{\n  \"version\": \"{}\",\n  \"quickshell\": \"{}\",\n  \"running\": {running},\n  \"pids\": [{}],\n  \"shell_dir\": \"{}\",\n  \"hyprland_session\": {hypr_active},\n  \"niri_session\": {niri_active},\n  \"preset\": \"{}\",\n  \"wallpaper_type\": \"{}\",\n  \"settings_path\": \"{}\",\n  \"log_path\": \"{}\",\n  \"latest_backup\": {backup_json}\n}}",
             json_escape(env!("CARGO_PKG_VERSION")),
             json_escape(&qs_ver),
             pid_json.join(", "),
@@ -743,6 +746,14 @@ pub fn cmd_status(json: bool) -> Result<()> {
     println!(
         "  Hyprland:     {}",
         if hypr_active {
+            green("active session")
+        } else {
+            yellow("not in session")
+        }
+    );
+    println!(
+        "  Niri:         {}",
+        if niri_active {
             green("active session")
         } else {
             yellow("not in session")

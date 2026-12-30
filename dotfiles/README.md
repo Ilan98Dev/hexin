@@ -471,6 +471,41 @@ bash tests/install-smoke.sh
 It changes nothing on the real system and covers a fresh install, a reinstall
 over existing files (including backups), and the in-session reload path.
 
+## Switching between Hyprland and Niri
+
+Both **Hyprland** (`~/.config/hypr/hyprland.lua`) and **Niri**
+(`~/.config/niri/config.kdl`) share the same Quickshell shell, Matugen palette,
+Kitty styling, wallpapers, and autostart logic:
+
+```bash
+hexin-switch status
+hexin-switch niri            # validates ~/.config/niri/config.kdl first
+hexin-switch hyprland
+hexin-switch toggle --logout # ends the current session cleanly for SDDM
+```
+
+You can also pick **Hyprland** or **Niri** directly from the SDDM session menu.
+Niri's config is split into small `.kdl` includes (`layout.kdl`, `colors.kdl`,
+`input.kdl`, `animations.kdl`, `rules.kdl`, `autostart.kdl`, `binds.kdl`) with
+no heavy blur or shadows so it stays fast on Intel iGPUs (HD 520 / 8 GB /
+1366×768). Validate changes with:
+
+```bash
+niri validate -c ~/.config/niri/config.kdl
+```
+
+Quickshell auto-detects the running compositor (`$HYPRLAND_INSTANCE_SIGNATURE` vs
+`$NIRI_SOCKET`) via `services/Compositor.qml` and `services/Niri.qml`, so bar
+workspaces, active window titles, panels (launcher, Spotlight, clipboard
+history, control centre, notifications, wallpaper picker), OSD/notification
+focus, power/logout actions, and draggable desktop widgets work on both.
+`hexin-theme-sync` and `hexin-matugen-apply` update `~/.config/niri/colors.kdl`
+live alongside Hyprland.
+
+`~/.local/bin/hexin-session-start` guards core daemons (`qs -c hexin`,
+`cliphist`, keyring, polkit, `xwayland-satellite`, `hexinagentd.py`, and
+`settings.json` autostart commands) so they never double-spawn.
+
 ## Troubleshooting
 
 **The shell does not start.** Run it in a terminal and read the log:

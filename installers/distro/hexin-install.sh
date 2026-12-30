@@ -420,16 +420,21 @@ esac
 
 SESSION=(
   pipewire pipewire-alsa pipewire-pulse wireplumber
-  xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  xdg-desktop-portal xdg-desktop-portal-gtk
   xdg-utils polkit gnome-keyring libnotify upower
   wl-clipboard cliphist brightnessctl grim slurp
   ttf-jetbrains-mono-nerd ttf-fantasque-nerd noto-fonts noto-fonts-emoji
   bluez bluez-utils pacman-contrib git
-  hyprland quickshell hypridle hyprpolkitagent hyprsunset hyprpicker
-  matugen python lua ydotool kitty qt6ct
+  quickshell matugen python lua ydotool kitty qt6ct
   cava plymouth
   sddm
 )
+case "${HEXIN_COMPOSITOR:-both}" in
+  both)     SESSION+=(hyprland xdg-desktop-portal-hyprland hypridle hyprpolkitagent hyprsunset hyprpicker niri xwayland-satellite) ;;
+  hyprland) SESSION+=(hyprland xdg-desktop-portal-hyprland hypridle hyprpolkitagent hyprsunset hyprpicker) ;;
+  niri)     SESSION+=(niri xwayland-satellite) ;;
+  *) die "unknown compositor selection: ${HEXIN_COMPOSITOR}" 16 ;;
+esac
 EXTRA=(nautilus pavucontrol spotify-launcher gpu-screen-recorder)
 
 if [ "$DESKTOP" != "bare" ]; then

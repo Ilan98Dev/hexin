@@ -889,12 +889,32 @@ fn restore_extra_files(home: &Path, backup_dir: &Path, mode: CopyMode) -> Result
 }
 
 fn reload_desktop() {
-    match Command::new("hyprctl").arg("reload").status() {
-        Ok(status) if !status.success() => {
-            eprintln!("Warning: `hyprctl reload` failed; is Hyprland running?");
+    let niri_active = std::env::var_os("NIRI_SOCKET")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let hypr_active = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+
+    if niri_active && !hypr_active {
+        match Command::new("niri")
+            .args(["msg", "action", "load-config-file"])
+            .status()
+        {
+            Ok(status) if !status.success() => {
+                eprintln!("Warning: `niri msg action load-config-file` failed; is Niri running?");
+            }
+            Err(_) => eprintln!("Warning: `niri` not found; skipped the Niri reload."),
+            Ok(_) => {}
         }
-        Err(_) => eprintln!("Warning: `hyprctl` not found; skipped the Hyprland reload."),
-        Ok(_) => {}
+    } else {
+        match Command::new("hyprctl").arg("reload").status() {
+            Ok(status) if !status.success() => {
+                eprintln!("Warning: `hyprctl reload` failed; is Hyprland running?");
+            }
+            Err(_) => eprintln!("Warning: `hyprctl` not found; skipped the Hyprland reload."),
+            Ok(_) => {}
+        }
     }
 
     if shell_reload() {
@@ -1056,6 +1076,9 @@ pub fn cmd_doctor(json: bool, strict: bool) -> Result<()> {
     }
 
     findings.push(check_hyprland_config());
+    if let Some(niri_finding) = check_niri_config(&config) {
+        findings.push(niri_finding);
+    }
     findings.push(check_shell_running());
     findings.push(check_ydotool());
     findings.push(check_uinput());
@@ -1130,6 +1153,25 @@ fn check_hyprland_config() -> Finding {
             }
         }
         Err(_) => Finding::warn("`hyprctl` not found; cannot check the Hyprland config"),
+    }
+}
+
+fn check_niri_config(config_root: &Path) -> Option<Finding> {
+    let cfg = config_root.join("niri/config.kdl");
+    if !cfg.is_file() {
+        return None;
+    }
+    match Command::new("niri").args(["validate", "-c"]).arg(&cfg).output() {
+        Ok(output) if output.status.success() => Some(Finding::ok("Niri config has no errors")),
+        Ok(output) => {
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            Some(Finding::fail(format!("Niri config errors: {}", text.trim())))
+        }
+        Err(_) => Some(Finding::warn("`niri` not found; cannot validate the Niri config")),
     }
 }
 

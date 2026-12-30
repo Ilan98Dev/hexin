@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import qs.config
 
 // Which panel is open, and on which screen.
@@ -25,7 +24,7 @@ Singleton {
     }
 
     function focusedScreen() {
-        return Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+        return Compositor.focusedMonitorName;
     }
 
     function open(name, screen) {

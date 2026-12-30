@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.config
 import qs.services
 
@@ -16,7 +15,7 @@ Variants {
 
         readonly property string pos: Config.notifications.position
         readonly property bool isTop: pos.startsWith("top")
-        readonly property bool focusedHere: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name === modelData.name : modelData === Quickshell.screens[0]
+        readonly property bool focusedHere: Compositor.isMonitorFocused(modelData)
         readonly property var items: Notifs.popupList
 
         screen: modelData

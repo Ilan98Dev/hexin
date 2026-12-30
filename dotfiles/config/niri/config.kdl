@@ -1,0 +1,49 @@
+// Hexin — Niri compositor configuration
+// Modular entry point; shared Hexin services (Quickshell, Matugen, Kitty,
+// wallpapers, autostart) stay decoupled from the compositor.
+//
+// Validate changes with:  niri validate -c ~/.config/niri/config.kdl
+
+prefer-no-csd
+
+screenshot-path "~/Pictures/Screenshots/%Y-%m-%d_%H-%M-%S.png"
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+environment {
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    GDK_BACKEND "wayland,x11,*"
+    QT_QPA_PLATFORM "wayland;xcb"
+    QT_AUTO_SCREEN_SCALE_FACTOR "1"
+    QT_WAYLAND_DISABLE_WINDOWDECORATION "1"
+    QT_QPA_PLATFORMTHEME "qt6ct"
+    GSK_RENDERER "gl"
+    XCURSOR_THEME "Bibata-Modern-Ice"
+    XCURSOR_SIZE "24"
+    EDITOR "nvim"
+    VISUAL "nvim"
+    DISPLAY ":0"
+}
+
+cursor {
+    xcursor-theme "Bibata-Modern-Ice"
+    xcursor-size 24
+    hide-when-typing
+    hide-after-inactive-ms 5000
+}
+
+overview {
+    zoom 0.55
+    backdrop-color "#121118"
+}
+
+include "layout.kdl"
+include "colors.kdl"
+include "input.kdl"
+include "animations.kdl"
+include "rules.kdl"
+include "autostart.kdl"
+include "binds.kdl"
+include "settings.kdl"

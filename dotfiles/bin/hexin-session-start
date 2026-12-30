@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Shared, idempotent session bootstrap for Hexin on Hyprland and Niri.
+# Starts core daemons once per user session without double-spawning when
+# reloading configs or switching between compositors.
+#
+# Usage: hexin-session-start [niri|hyprland]
+set -euo pipefail
+
+: "${HOME:?HOME is not set}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hexin"
+CFG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/hexin/settings.json"
+mkdir -p "$STATE_DIR"
+
+COMPOSITOR="${1:-}"
+if [[ -z "$COMPOSITOR" ]]; then
+  if [[ -n "${NIRI_SOCKET:-}" ]]; then
+    COMPOSITOR="niri"
+  elif [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    COMPOSITOR="hyprland"
+  else
+    COMPOSITOR="unknown"
+  fi
+fi
+
+# Record the active compositor so helpers and hexin-switch know the session.
+printf '%s\n' "$COMPOSITOR" > "$STATE_DIR/active-compositor"
+
+uid="$(id -u)"
+is_running() {
+  pgrep -u "$uid" -f "$1" >/dev/null 2>&1
+}
+
+spawn_once() {
+  local pattern="$1"
+  shift
+  if ! is_running "$pattern"; then
+    nohup "$@" >/dev/null 2>&1 </dev/null &
+    disown 2>/dev/null || true
+  fi
+}
+
+# Sync compositor environment into systemd/D-Bus before portals start.
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+  dbus-update-activation-environment --systemd --all >/dev/null 2>&1 || true
+fi
+
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  if [[ "$COMPOSITOR" == "niri" ]]; then
+    systemctl --user reset-failed xdg-desktop-portal.service xdg-desktop-portal-gtk.service xdg-desktop-portal-gnome.service 2>/dev/null || true
+    systemctl --user try-restart xdg-desktop-portal.service xdg-desktop-portal-gtk.service 2>/dev/null || true
+  elif [[ "$COMPOSITOR" == "hyprland" ]]; then
+    systemctl --user reset-failed hyprpolkitagent.service xdg-desktop-portal.service xdg-desktop-portal-hyprland.service xdg-desktop-portal-gtk.service 2>/dev/null || true
+    systemctl --user start hyprland-session.target 2>/dev/null || true
+    systemctl --user try-restart xdg-desktop-portal.service xdg-desktop-portal-hyprland.service xdg-desktop-portal-gtk.service 2>/dev/null || true
+  fi
+fi
+
+# Keyring
+if command -v gnome-keyring-daemon >/dev/null 2>&1; then
+  gnome-keyring-daemon --start --components=secrets,pkcs11 >/dev/null 2>&1 || true
+fi
+
+# Polkit authentication agent
+if [[ -x /usr/lib/hyprpolkitagent/hyprpolkitagent ]]; then
+  spawn_once "/usr/lib/hyprpolkitagent/hyprpolkitagent" /usr/lib/hyprpolkitagent/hyprpolkitagent
+elif [[ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]]; then
+  spawn_once "polkit-gnome-authentication-agent-1" /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+fi
+
+# Optional XWayland bridge on Niri (keeps legacy X11 apps working smoothly).
+if [[ "$COMPOSITOR" == "niri" ]] && command -v xwayland-satellite >/dev/null 2>&1; then
+  spawn_once "xwayland-satellite" xwayland-satellite
+fi
+
+# Clipboard history watchers (text & images)
+if command -v wl-paste >/dev/null 2>&1 && command -v cliphist >/dev/null 2>&1; then
+  spawn_once "wl-paste --type text --watch cliphist store" wl-paste --type text --watch cliphist store
+  spawn_once "wl-paste --type image --watch cliphist store" wl-paste --type image --watch cliphist store
+fi
+
+# Idle daemon on Hyprland (configured via ~/.config/hypr/hypridle.conf)
+if [[ "$COMPOSITOR" == "hyprland" ]] && command -v hypridle >/dev/null 2>&1; then
+  spawn_once "(^|/)hypridle$" hypridle
+fi
+
+# HexinAgent daemon (respects settings.json hexinAgent.enabled; defaults on)
+agent_script="${XDG_CONFIG_HOME:-$HOME/.config}/hexin/scripts/hexinagentd.py"
+if [[ -f "$agent_script" ]] && command -v python3 >/dev/null 2>&1; then
+  if python3 - "$CFG_FILE" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+    enabled = data.get("hexinAgent", {}).get("enabled", True)
+except Exception:
+    enabled = True
+sys.exit(0 if enabled is not False else 1)
+PY
+  then
+    spawn_once "hexinagentd\\.py" python3 "$agent_script"
+  fi
+fi
+
+# Quickshell (single instance guard avoids double bars/daemons)
+if command -v qs >/dev/null 2>&1; then
+  if ! qs list --all 2>/dev/null | grep -q "hexin"; then
+    nohup qs -c hexin >"$STATE_DIR/shell.log" 2>&1 </dev/null &
+    disown 2>/dev/null || true
+  fi
+fi
+
+# User login commands from Settings -> Session (shared by Hyprland & Niri).
+if [[ -f "$CFG_FILE" ]] && command -v python3 >/dev/null 2>&1; then
+  mapfile -t EXTRA_CMDS < <(python3 - "$CFG_FILE" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+    raw = data.get("session", {}).get("autostart", "[]")
+    items = json.loads(raw) if isinstance(raw, str) else raw
+    if isinstance(items, list):
+        for cmd in items:
+            if isinstance(cmd, str) and cmd.strip():
+                print(cmd.strip())
+except Exception:
+    pass
+PY
+)
+  for cmd in "${EXTRA_CMDS[@]}"; do
+    nohup sh -c "$cmd" >/dev/null 2>&1 </dev/null &
+    disown 2>/dev/null || true
+  done
+fi

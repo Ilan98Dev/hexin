@@ -1,0 +1,51 @@
+// Hexin — Niri window & layer rules (no heavy blur/shadows for iGPU speed)
+
+window-rule {
+    geometry-corner-radius 10
+    clip-to-geometry true
+}
+
+// Keep browsers/media opaque and crisp.
+window-rule {
+    match app-id=r#"^(zen|zen-browser|firefox|chromium|vesktop|discord)$"#
+    default-column-width { proportion 0.85; }
+}
+
+// Float common utility & dialog windows.
+window-rule {
+    match app-id=r#"^(pavucontrol|org\.pulseaudio\.pavucontrol|nm-connection-editor|blueman-manager|xdg-desktop-portal-gtk|gnome-calculator)$"#
+    open-floating true
+}
+
+window-rule {
+    match title=r#"^(Open File|Save File|File Operation Progress|Confirm|Preferences)$"#
+    open-floating true
+}
+
+// Float Hexin's Settings app, HexinAgent, and other Quickshell windows
+// (mirrors dotfiles/config/hypr/hexin/95-window-rules.lua).
+window-rule {
+    match app-id=r#"^org\.quickshell$"# title=r#"^Settings$"#
+    open-floating true
+    default-column-width { fixed 1170; }
+    default-window-height { fixed 680; }
+}
+
+window-rule {
+    match title=r#"^HexinAgent$"#
+    open-floating true
+    default-column-width { fixed 1100; }
+    default-window-height { proportion 0.88; }
+}
+
+// Catch every Quickshell window by app-id too in case the title arrives after map.
+window-rule {
+    match app-id=r#"^(org\.quickshell|hexin-agent)$"#
+    open-floating true
+}
+
+// Keep qs-wallpaper on the main desktop background layer (do NOT set
+// place-within-backdrop true, or Niri moves it into the overview backdrop
+// and leaves the main desktop solid grey).
+// Panel blur (qs-panels only) is managed in settings.kdl so Settings > Niri
+// can toggle and tune it live.

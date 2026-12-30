@@ -1,0 +1,6 @@
+// Hexin — Niri autostart
+// Delegates to the shared, idempotent session bootstrap so Quickshell,
+// cliphist, keyring, polkit, HexinAgent and user login commands never
+// double-spawn when switching between Hyprland and Niri.
+
+spawn-at-startup "sh" "-c" "$HOME/.local/bin/hexin-session-start niri"

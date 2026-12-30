@@ -21,8 +21,8 @@ the desktop lives here.
 
 | Path | What it is |
 | --- | --- |
-| `dotfiles/config/` | Shell configs copied to `~/.config` (`quickshell/hexin`, `hypr`, `hexin`, `matugen`) |
-| `dotfiles/bin/` | Helper scripts copied to `~/.local/bin` (`hexin-theme-sync`, `hexin-snapshot`, `hexin-plymouth`, …) |
+| `dotfiles/config/` | Shell configs copied to `~/.config` (`quickshell/hexin`, `hypr`, `niri`, `hexin`, `matugen`) |
+| `dotfiles/bin/` | Helper scripts copied to `~/.local/bin` (`hexin-switch`, `hexin-session-start`, `hexin-theme-sync`, `hexin-snapshot`, `hexin-plymouth`, …) |
 | `hexin-bin/cli/` | Rust CLI: grouped `shell`, `panel`, `desktop`, `agent`, `config`, `system` commands (plus `update`/`materialize`/`doctor`/`backup`/`restore` aliases) |
 | `hexin-bin/hexin-build/` | `PKGBUILD` used to build the `hexin` pacman package |
 | `installers/distro/` | Go/Bubble Tea full-disk installer with an embedded Bash backend |
@@ -118,6 +118,26 @@ from `theme.conf`; Settings → Lockscreen writes them through
 
 The theme is copied to `/usr/share/sddm/themes/hexin` and selected in
 `/etc/sddm.conf.d/hexin-theme.conf`.
+
+## Switching between Hyprland and Niri
+
+Hexin ships modular configs for both **Hyprland** (`dotfiles/config/hypr/`) and
+**Niri** (`dotfiles/config/niri/`). Shared desktop components—Quickshell,
+Matugen dynamic theming, Kitty, wallpapers, keybind conventions, and
+autostart apps (`hexin-session-start`)—are reused across both compositors.
+
+- **From SDDM:** pick **Hyprland** or **Niri** in the session selector on the login screen.
+- **From a terminal:**
+  ```bash
+  hexin-switch status            # show active, preferred, and installed compositors
+  hexin-switch niri              # validate config & set Niri as next session
+  hexin-switch hyprland          # set Hyprland as next session
+  hexin-switch toggle --logout   # validate, switch, and log out cleanly
+  ```
+- **Validate Niri config:** `niri validate -c ~/.config/niri/config.kdl`
+- **Installer selection:** both installers default to `HEXIN_COMPOSITOR=both`
+  (installing Hyprland, Niri, and `xwayland-satellite`); pass
+  `HEXIN_COMPOSITOR=hyprland` or `HEXIN_COMPOSITOR=niri` to install only one.
 
 ## Packaging
 

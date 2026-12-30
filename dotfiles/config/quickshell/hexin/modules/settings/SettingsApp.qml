@@ -133,6 +133,12 @@ LazyLoader {
                 group: "Compositor"
             },
             {
+                key: "niri",
+                name: "Niri",
+                glyph: Icons.layout,
+                group: "Compositor"
+            },
+            {
                 key: "keybinds",
                 name: "Keybinds",
                 glyph: Icons.keyboard,
@@ -406,6 +412,7 @@ LazyLoader {
                     SessionPage {}
                     SystemPage {}
                     HyprPage {}
+                    NiriPage {}
                     KeybindsPage {}
                 }
             }

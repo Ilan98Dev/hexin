@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.config
 import qs.services
 import qs.components
@@ -19,7 +18,7 @@ Variants {
         property string kind: "volume"   // volume | brightness
         property bool armed: false       // ignore the initial values at startup
         property bool shown: false
-        readonly property bool focusedHere: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name === modelData.name : modelData === Quickshell.screens[0]
+        readonly property bool focusedHere: Compositor.isMonitorFocused(modelData)
         readonly property real level: kind === "volume" ? (Audio.muted ? 0 : Audio.volume) : Brightness.value
         readonly property string glyph: kind === "volume" ? Audio.icon : Icons.brightness
 

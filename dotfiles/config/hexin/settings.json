@@ -138,6 +138,23 @@
         "shadowRange": 12,
         "tapToClick": true
     },
+    "niri": {
+        "accentBorders": true,
+        "activeOpacity": 1.0,
+        "animations": true,
+        "blur": true,
+        "blurOffset": 3.0,
+        "blurPasses": 2,
+        "border_size": 2,
+        "centerFocusedColumn": "never",
+        "defaultColumnWidth": 0.5,
+        "gaps": 6,
+        "inactiveOpacity": 1.0,
+        "manage": true,
+        "rounding": 10,
+        "shadow": false,
+        "shadowRange": 12
+    },
     "notifications": {
         "criticalBypassDnd": true,
         "dnd": false,

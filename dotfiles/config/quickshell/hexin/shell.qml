@@ -84,7 +84,7 @@ ShellRoot {
         System.refresh();
         // If the user handed idle management to Hexin, make hypridle.conf match
         // the current settings on every start (it may have been edited by hand).
-        if (Config.power.manageIdle)
+        if (Config.power.manageIdle && Hypr.active)
             Power.applyIdle();
     }
 

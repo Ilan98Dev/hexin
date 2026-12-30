@@ -36,6 +36,7 @@ Singleton {
     property alias sddm: adapter.sddm
     property alias desktop: adapter.desktop
     property alias hyprland: adapter.hyprland
+    property alias niri: adapter.niri
     property alias apps: adapter.apps
     property alias general: adapter.general
     property alias system: adapter.system
@@ -281,6 +282,24 @@ Singleton {
                 property bool disableWhileTyping: true
                 property string cursorTheme: "Bibata-Modern-Ice"
                 property int cursorSize: 24
+            }
+
+            property JsonObject niri: JsonObject {
+                property bool manage: true           // write niri/settings.kdl + reload config
+                property int gaps: 6
+                property int border_size: 2
+                property int rounding: 10
+                property bool animations: true
+                property bool accentBorders: true    // colour the focus ring with the theme accent
+                property real activeOpacity: 1.0
+                property real inactiveOpacity: 1.0
+                property bool blur: true
+                property real blurOffset: 3.0
+                property int blurPasses: 2
+                property bool shadow: false
+                property int shadowRange: 12
+                property string centerFocusedColumn: "never" // never | always | on-overflow
+                property real defaultColumnWidth: 0.5        // 0.33 | 0.5 | 0.67 | 1.0
             }
 
             property JsonObject apps: JsonObject {

@@ -1,0 +1,26 @@
+// Hexin — Niri input (mirrors dotfiles/config/hypr/hexin/80-input.lua)
+
+input {
+    keyboard {
+        xkb {
+            layout "us"
+        }
+        repeat-delay 300
+        repeat-rate 40
+    }
+
+    touchpad {
+        tap
+        dwt
+        natural-scroll
+        accel-profile "flat"
+        accel-speed 0.0
+    }
+
+    mouse {
+        accel-profile "flat"
+        accel-speed 0.0
+    }
+
+    focus-follows-mouse max-scroll-amount="0%"
+}

@@ -68,7 +68,7 @@ sim_rc=$?
 check "simulation exits 0" '[ "$sim_rc" -eq 0 ]'
 check "simulation prints steps" 'grep -q "^::step Preflight" "$WORK/sim.log" && grep -q "^::step Installing packages" "$WORK/sim.log"'
 check "simulation installs the Hexin package" 'grep -q "pacman -S --needed --noconfirm.* hexin " "$WORK/sim.log"'
-check "simulation installs the shell stack" 'grep -q "hyprland quickshell hexin" "$WORK/sim.log" && grep -q "cliphist" "$WORK/sim.log"'
+check "simulation installs the shell stack" 'grep -q " hyprland " "$WORK/sim.log" && grep -q " niri " "$WORK/sim.log" && grep -q " xwayland-satellite " "$WORK/sim.log" && grep -q " quickshell " "$WORK/sim.log" && grep -q " hexin " "$WORK/sim.log" && grep -q "cliphist" "$WORK/sim.log"'
 check "simulation leaves pacman.conf alone" 'cmp -s "$WORK/pacman.conf" "$WORK/pacman.before"'
 check "simulation leaves HOME untouched" '[ -z "$(find "$WORK/home" -mindepth 1 -print -quit)" ]'
 

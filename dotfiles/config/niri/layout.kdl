@@ -1,0 +1,38 @@
+// Hexin — Niri layout (lightweight defaults tuned for 1366x768 & Intel iGPUs)
+
+layout {
+    gaps 6
+    center-focused-column "never"
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+        proportion 1.0
+    }
+
+    default-column-width {
+        proportion 0.5
+    }
+
+    // No heavy blur or drop shadows for smooth iGPU performance.
+    shadow {
+        off
+    }
+
+    focus-ring {
+        width 2
+    }
+
+    border {
+        off
+        width 2
+    }
+
+    struts {
+        left 0
+        right 0
+        top 0
+        bottom 0
+    }
+}

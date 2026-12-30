@@ -19,6 +19,8 @@ LiquidGlassCard {
     implicitHeight: content.implicitHeight + 24
     radius: Theme.radiusSmall + 4
     elevation: 2
+    color: root.popup ? Theme.bgSolid : glassColor
+    border.color: root.critical ? Qt.alpha(Theme.red, 0.55) : (root.popup ? Qt.alpha(Theme.accent, 0.35) : Theme.glassBorder)
 
     // Slide/fade in. Toasts rise from the screen edge; cards in the centre
     // settle upward from a few pixels lower.

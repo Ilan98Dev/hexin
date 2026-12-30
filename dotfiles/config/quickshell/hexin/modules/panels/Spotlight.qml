@@ -48,7 +48,23 @@ Rectangle {
     }
 
     function refreshWindows() {
-        if (!windowsProc.running)
+        if (Compositor.isNiri) {
+            root.openWindows = Niri.windows.map(w => {
+                const ws = Niri.workspaceById(w.workspace_id);
+                return {
+                    title: w.title || "",
+                    class: w.app_id || "",
+                    initialClass: w.app_id || "",
+                    address: w.id,
+                    workspace: {
+                        id: ws ? ws.idx : w.workspace_id,
+                        name: ws && ws.name ? ws.name : ""
+                    }
+                };
+            });
+            return;
+        }
+        if (Compositor.isHyprland && !windowsProc.running)
             windowsProc.running = true;
     }
 
@@ -164,7 +180,7 @@ Rectangle {
         {
             id: "logout",
             label: "Log out",
-            hint: "End the Hyprland session",
+            hint: "End the " + Compositor.displayName + " session",
             keys: "logout log out sign exit",
             glyph: Icons.signOut
         },
@@ -466,11 +482,7 @@ Rectangle {
         if (r.kind === "app") {
             launchApp(r.app);
         } else if (r.kind === "window") {
-            // This Hyprland parses dispatch arguments as Lua, so the old
-            // `dispatch focuswindow address:…` form is rejected. Focus by the
-            // same address through the Lua dispatcher.
-            Quickshell.execDetached(["hyprctl", "dispatch",
-                'hl.dsp.focus({ window = "address:' + r.address + '" })']);
+            Compositor.focusWindow(r.address);
         } else if (r.kind === "pkg") {
             const term = String(Config.apps.terminal || "kitty").trim();
             Quickshell.execDetached(["sh", "-c", term + " -e sudo pacman -S " + Search.shellQuote(r.pkg)]);
@@ -582,7 +594,7 @@ Rectangle {
     }
 
     radius: Theme.radius + 2
-    color: Theme.bg
+    color: Theme.bgSolid
     border.width: 1
     border.color: Qt.alpha(Theme.accent, 0.35)
     clip: true

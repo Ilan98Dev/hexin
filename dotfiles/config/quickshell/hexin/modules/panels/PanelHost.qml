@@ -127,12 +127,12 @@ Variants {
                 }
             }
 
-            // Spotlight dims the desktop behind it; the other panels hang off
-            // the bar and leave the wallpaper alone.
+            // Spotlight, launcher, clipboard and keybinds dim the desktop behind them;
+            // the other panels hang off the bar and leave the wallpaper alone.
             Rectangle {
                 anchors.fill: parent
                 color: Qt.rgba(0, 0, 0, 0.32)
-                visible: win.shown === "spotlight"
+                visible: win.shown === "spotlight" || win.shown === "launcher" || win.shown === "clipboard" || win.shown === "keybinds"
                 opacity: win.revealed ? 1 : 0
 
                 Behavior on opacity {

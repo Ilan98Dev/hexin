@@ -42,10 +42,10 @@ Rectangle {
             easing.type: Easing.OutCubic
         }
     }
-    radius: Theme.radius
-    color: Theme.bg
+    radius: Theme.radius + 2
+    color: Theme.bgSolid
     border.width: 1
-    border.color: Theme.border
+    border.color: Qt.alpha(Theme.accent, 0.35)
 
     Behavior on color {
         ColorAnimation {

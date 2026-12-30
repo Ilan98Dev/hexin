@@ -177,11 +177,14 @@ SettingsPage {
     }
     SettingRow {
         title: "Workspace count"
+        description: "Fixed workspace dots shown on the bar (Hyprland only — Niri always shows active workspaces)."
 
         ValueSlider {
             from: 1
             to: 10
             step: 1
+            enabled: !Compositor.isNiri
+            opacity: Compositor.isNiri ? 0.5 : 1
             value: Config.bar.workspaceCount
             onMoved: v => Config.bar.workspaceCount = Math.round(v)
         }

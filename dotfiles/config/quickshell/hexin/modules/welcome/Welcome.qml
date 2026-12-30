@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Hyprland
 import qs.config
 import qs.services
 import qs.components
@@ -24,7 +23,7 @@ LazyLoader {
 
         // Follow the focused monitor if it changes while the tour is open.
         screen: {
-            const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : "";
+            const name = Compositor.focusedMonitorName;
             for (const s of Quickshell.screens) {
                 if (s.name === name)
                     return s;

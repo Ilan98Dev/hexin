@@ -59,7 +59,11 @@ Singleton {
             Lock.lock();
     }
     function logout() {
-        sh(Config.apps.logout);
+        const cmd = String(Config.apps.logout || "").trim();
+        if (cmd === "" || (Compositor.isNiri && cmd.indexOf("hyprctl") !== -1))
+            Compositor.logout();
+        else
+            sh(cmd);
     }
     function suspend() {
         sh(Config.apps.suspend);
@@ -155,17 +159,19 @@ Singleton {
             } else {
                 _gamePrevProfile = "";
             }
-            Hypr.applyRuntime({
-                animations: { enabled: false },
-                decoration: {
-                    rounding: 0,
-                    active_opacity: 1.0,
-                    inactive_opacity: 1.0,
-                    blur: { enabled: false },
-                    shadow: { enabled: false }
-                },
-                general: { gaps_in: 0, gaps_out: 0, border_size: 1 }
-            });
+            if (Hypr.active) {
+                Hypr.applyRuntime({
+                    animations: { enabled: false },
+                    decoration: {
+                        rounding: 0,
+                        active_opacity: 1.0,
+                        inactive_opacity: 1.0,
+                        blur: { enabled: false },
+                        shadow: { enabled: false }
+                    },
+                    general: { gaps_in: 0, gaps_out: 0, border_size: 1 }
+                });
+            }
             Notifs.notify("Game mode", "Desktop chrome stripped for gaming", "gamepad");
         } else {
             // Restore the saved values, falling back to whatever Settings
@@ -185,7 +191,8 @@ Singleton {
             if (_gamePrevProfile !== "" && Power.hasProfiles)
                 Power.setProfile(_gamePrevProfile);
             _gamePrevProfile = "";
-            Hypr.reapply();
+            if (Hypr.active)
+                Hypr.reapply();
             Notifs.notify("Game mode", "Previous settings restored", "gamepad");
             _gamePrev = {};
         }

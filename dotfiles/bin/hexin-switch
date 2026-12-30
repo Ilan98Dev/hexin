@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+# Switch between Hyprland and Niri in Hexin.
+# Validates the target compositor & config, records the preferred session,
+# updates SDDM's LastSession when permitted, and optionally logs out cleanly
+# so the new session launches right away without killing sddm.service.
+#
+# Usage:
+#   hexin-switch status
+#   hexin-switch toggle [--logout]
+#   hexin-switch hyprland|niri [--logout]
+#   hexin-switch --list
+set -euo pipefail
+
+: "${HOME:?HOME is not set}"
+CFG_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/hexin"
+PREF_FILE="$STATE_DIR/preferred-compositor"
+SDDM_STATE="/var/lib/sddm/state.conf"
+SESSIONS_DIR="/usr/share/wayland-sessions"
+
+current_compositor() {
+  if [[ -n "${NIRI_SOCKET:-}" ]]; then
+    echo "niri"
+  elif [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    echo "hyprland"
+  elif [[ "${XDG_CURRENT_DESKTOP:-}" == *niri* ]]; then
+    echo "niri"
+  elif [[ "${XDG_CURRENT_DESKTOP:-}" == *Hyprland* ]]; then
+    echo "hyprland"
+  else
+    echo "unknown"
+  fi
+}
+
+preferred_compositor() {
+  if [[ -f "$PREF_FILE" ]]; then
+    tr -d '[:space:]' < "$PREF_FILE"
+  else
+    current_compositor
+  fi
+}
+
+session_desktop_for() {
+  case "$1" in
+    hyprland)
+      for f in hyprland.desktop hyprland-uwsm.desktop; do
+        [[ -f "$SESSIONS_DIR/$f" ]] && { echo "$SESSIONS_DIR/$f"; return 0; }
+      done
+      ;;
+    niri)
+      [[ -f "$SESSIONS_DIR/niri.desktop" ]] && { echo "$SESSIONS_DIR/niri.desktop"; return 0; }
+      ;;
+  esac
+  return 1
+}
+
+is_installed() {
+  case "$1" in
+    hyprland) command -v Hyprland >/dev/null 2>&1 || command -v hyprctl >/dev/null 2>&1 ;;
+    niri) command -v niri >/dev/null 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+
+validate_target() {
+  local target="$1"
+  if ! is_installed "$target"; then
+    echo "hexin-switch: '$target' is not installed on this system." >&2
+    return 1
+  fi
+  if [[ "$target" == "niri" ]]; then
+    local cfg="$CFG_ROOT/niri/config.kdl"
+    if [[ ! -f "$cfg" ]]; then
+      echo "hexin-switch: missing $cfg (run 'hexin system materialize' or copy dotfiles)." >&2
+      return 1
+    fi
+    niri validate -c "$cfg" >/dev/null
+  elif [[ "$target" == "hyprland" ]]; then
+    local cfg="$CFG_ROOT/hypr/hyprland.lua"
+    if [[ ! -f "$cfg" ]]; then
+      echo "hexin-switch: missing $cfg (run 'hexin system materialize' or copy dotfiles)." >&2
+      return 1
+    fi
+  fi
+}
+
+stop_session_daemons() {
+  # Avoid duplicate shell/clipboard instances when switching sessions.
+  if command -v qs >/dev/null 2>&1; then
+    qs kill -c hexin >/dev/null 2>&1 || true
+  fi
+}
+
+logout_current() {
+  local cur
+  cur="$(current_compositor)"
+  stop_session_daemons
+  case "$cur" in
+    niri)
+      niri msg action quit --skip-confirmation
+      ;;
+    hyprland)
+      hyprctl dispatch 'hl.dsp.exit()'
+      ;;
+    *)
+      echo "hexin-switch: cannot auto-logout from unknown session '$cur'." >&2
+      echo "Please log out manually and pick the session in SDDM." >&2
+      return 1
+      ;;
+  esac
+}
+
+update_sddm_last_session() {
+  local desktop="$1"
+  [[ -w "$SDDM_STATE" ]] || return 1
+  python3 - "$SDDM_STATE" "$desktop" <<'PY'
+import pathlib, re, sys
+path = pathlib.Path(sys.argv[1])
+desktop = sys.argv[2]
+text = path.read_text() if path.exists() else "[Last]\n"
+if re.search(r'^Session=.*$', text, re.M):
+    text = re.sub(r'^Session=.*$', f'Session={desktop}', text, flags=re.M)
+elif '[Last]' in text:
+    text = text.replace('[Last]', f'[Last]\nSession={desktop}', 1)
+else:
+    text = text.rstrip() + f'\n\n[Last]\nSession={desktop}\n'
+path.write_text(text)
+PY
+}
+
+show_status() {
+  local cur pref
+  cur="$(current_compositor)"
+  pref="$(preferred_compositor)"
+  echo "Hexin compositor status:"
+  echo "  Active:     $cur"
+  echo "  Preferred:  $pref"
+  echo "  Available:"
+  for c in hyprland niri; do
+    local inst="no" sess="missing"
+    is_installed "$c" && inst="yes"
+    if sf="$(session_desktop_for "$c" 2>/dev/null)"; then
+      sess="$sf"
+    fi
+    printf "    - %-9s installed=%-3s session=%s\n" "$c" "$inst" "$sess"
+  done
+}
+
+usage() {
+  cat <<'EOF'
+Usage: hexin-switch <command> [options]
+
+Commands:
+  status                 Show active, preferred, and installed compositors
+  list                   List installed compositors
+  hyprland [--logout]    Validate and select Hyprland as next session
+  niri [--logout]        Validate and select Niri as next session
+  toggle [--logout]      Switch to the other compositor (Hyprland <-> Niri)
+
+Options:
+  --logout               Log out of the current session immediately after switching
+  -h, --help             Show this help
+EOF
+}
+
+if [[ $# -eq 0 ]]; then
+  show_status
+  exit 0
+fi
+
+ACTION=""
+DO_LOGOUT=0
+for arg in "$@"; do
+  case "$arg" in
+    status|list|hyprland|niri|toggle)
+      ACTION="$arg"
+      ;;
+    --list)
+      ACTION="list"
+      ;;
+    --logout)
+      DO_LOGOUT=1
+      ;;
+    -h|--help|help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "hexin-switch: unknown argument '$arg'" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$ACTION" in
+  status)
+    show_status
+    ;;
+  list)
+    for c in hyprland niri; do
+      is_installed "$c" && echo "$c"
+    done
+    ;;
+  toggle)
+    cur="$(current_compositor)"
+    if [[ "$cur" == "niri" ]]; then
+      TARGET="hyprland"
+    else
+      TARGET="niri"
+    fi
+    exec "$0" "$TARGET" $([[ "$DO_LOGOUT" == "1" ]] && echo "--logout" || true)
+    ;;
+  hyprland|niri)
+    validate_target "$ACTION"
+    mkdir -p "$STATE_DIR"
+    printf '%s\n' "$ACTION" > "$PREF_FILE"
+    desktop_file="$(session_desktop_for "$ACTION" 2>/dev/null || true)"
+    echo "Selected '$ACTION' as preferred Hexin session ($PREF_FILE)."
+    if [[ -n "$desktop_file" ]] && update_sddm_last_session "$desktop_file" 2>/dev/null; then
+      echo "Updated SDDM default session to $desktop_file."
+    elif [[ -n "$desktop_file" ]]; then
+      echo "Tip: on the SDDM login screen, pick '$ACTION' ($desktop_file)."
+    fi
+    if [[ "$DO_LOGOUT" == "1" ]]; then
+      echo "Logging out of $(current_compositor)…"
+      logout_current
+    else
+      echo "Run 'hexin-switch $ACTION --logout' (or log out manually) to switch now."
+    fi
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

@@ -3,21 +3,41 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import qs.config
+import qs.services
 import qs.components
 
 Pill {
     id: root
 
     property var monitorScreen
-    readonly property var monitor: Hyprland.monitorFor(monitorScreen)
-    readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+    readonly property string monitorName: monitorScreen ? String(monitorScreen.name || "") : ""
+    readonly property var monitor: Compositor.isHyprland ? Hyprland.monitorFor(monitorScreen) : null
+    readonly property var niriActiveWs: Compositor.isNiri ? Niri.activeWorkspaceFor(monitorName) : null
+    readonly property int activeId: {
+        if (Compositor.isNiri)
+            return niriActiveWs ? (niriActiveWs.idx || 1) : 1;
+        return monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1;
+    }
     readonly property bool numbers: Config.bar.workspaceStyle === "numbers"
 
     readonly property int workspaceLimit: Config.bar.workspaceCount || 5
-    readonly property var allWorkspaces: Hyprland.workspaces.values
-    readonly property var allMonitors: Hyprland.monitors.values
+    readonly property var allWorkspaces: Compositor.isHyprland ? Hyprland.workspaces.values : []
+    readonly property var allMonitors: Compositor.isHyprland ? Hyprland.monitors.values : []
+    readonly property var niriWorkspaces: Compositor.isNiri ? Niri.workspacesForOutput(monitorName) : []
 
     readonly property var shownList: {
+        if (Compositor.isNiri) {
+            let out = [];
+            for (let j = 0; j < niriWorkspaces.length; j++) {
+                const nw = niriWorkspaces[j];
+                if (!nw || !nw.idx) continue;
+                if (out.indexOf(nw.idx) === -1)
+                    out.push(nw.idx);
+            }
+            out.sort((a, b) => a - b);
+            return out.length > 0 ? out : [1];
+        }
+
         let base = workspaceLimit;
         // Start with base set 1..base
         let out = [];
@@ -84,8 +104,7 @@ Pill {
     // does nothing (Hyprland answers with a parser error), which is why the
     // bar buttons used to be dead.
     function focusWorkspace(target) {
-        const arg = typeof target === "number" ? target : JSON.stringify(String(target));
-        Hyprland.dispatch("hl.dsp.focus({ workspace = " + arg + " })");
+        Compositor.focusWorkspace(target);
     }
 
     interactive: false
@@ -104,10 +123,15 @@ Pill {
 
             required property var modelData
             readonly property int wsId: typeof modelData === "number" ? modelData : (index + 1)
-            readonly property var ws: Hyprland.workspaces.values.find(w => w.id === wsId)
+            readonly property var ws: Compositor.isHyprland ? Hyprland.workspaces.values.find(w => w.id === wsId) : null
+            readonly property var niriWs: Compositor.isNiri ? root.niriWorkspaces.find(w => w.idx === wsId) : null
             readonly property bool focused: root.activeId === wsId
-            readonly property bool occupied: ws !== undefined && ws !== null
-            readonly property bool urgent: occupied && ws.urgent
+            readonly property bool occupied: Compositor.isNiri
+                ? (niriWs !== undefined && niriWs !== null && Niri.isWorkspaceOccupied(niriWs.id))
+                : (ws !== undefined && ws !== null)
+            readonly property bool urgent: Compositor.isNiri
+                ? (niriWs !== undefined && niriWs !== null && !!niriWs.is_urgent)
+                : (occupied && ws.urgent)
             property bool hovered: false
 
             implicitHeight: root.numbers ? 22 : 8

@@ -223,18 +223,24 @@ fi
 
 # ── 6. Installing packages ────────────────────────────────────────────
 step "Installing packages"
+HEXIN_COMPOSITOR="${HEXIN_COMPOSITOR:-both}"
 pkgs=(
   base-devel git networkmanager
   pipewire pipewire-alsa pipewire-pulse wireplumber
-  xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk
+  xdg-desktop-portal xdg-desktop-portal-gtk
   xdg-utils polkit gnome-keyring libnotify upower
   wl-clipboard cliphist brightnessctl grim slurp
   ttf-jetbrains-mono-nerd ttf-fantasque-nerd noto-fonts noto-fonts-emoji
   bluez bluez-utils pacman-contrib
-  hyprland quickshell hexin
-  hypridle hyprpolkitagent hyprsunset hyprpicker
+  quickshell hexin
   matugen python lua ydotool kitty qt6ct cava
 )
+case "$HEXIN_COMPOSITOR" in
+  both)     pkgs+=(hyprland xdg-desktop-portal-hyprland hypridle hyprpolkitagent hyprsunset hyprpicker niri xwayland-satellite) ;;
+  hyprland) pkgs+=(hyprland xdg-desktop-portal-hyprland hypridle hyprpolkitagent hyprsunset hyprpicker) ;;
+  niri)     pkgs+=(niri xwayland-satellite) ;;
+  *) echo "unknown compositor selection: $HEXIN_COMPOSITOR (expected both|hyprland|niri)" >&2; exit 2 ;;
+esac
 case "$HEXIN_DESKTOP" in
   full)    pkgs+=(nautilus pavucontrol spotify-launcher gpu-screen-recorder) ;;
   minimal) ;;
