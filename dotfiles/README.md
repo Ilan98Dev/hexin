@@ -239,6 +239,16 @@ immediately, clicks ask for approval). The installer installs `ydotool`, adds yo
 to the `input` group and enables the user service; if you set it up by hand, run
 `sudo usermod -aG input "$USER"` and `systemctl --user enable --now ydotool.service`.
 
+**FastAct** lets the agent run a whole sequence of mouse, keyboard, wait and
+verification-screenshot actions locally in one step (`run_actions`), without an
+AI round-trip between actions. The Rust engine is a persistent service
+(`hexin agent fastact serve|run|status|cancel`) that writes input events straight
+to ydotoold's socket, validates every action before approval, supports
+cancellation and timeouts, and reports dispatch / input / screenshot / total
+timings (also emitted as `metrics` events and appended to
+`~/.local/state/hexin/agent-metrics.jsonl`). Steps marked `"sensitive": true`
+always require an approval card, even when input approval is off.
+
 ### Auto (Matugen) palette
 
 Choose **Appearance → Preset → Auto (Matugen)**. Changing the wallpaper re-runs

@@ -25,6 +25,8 @@ Responses
   {"type": "tool", "id", "callId", "name", "args", "pending"?}
   {"type": "tool", "id", "callId", "name", "args", "output", "ok", "denied"?}
   {"type": "plan", "id", "callId", "steps": [{"title", "status"}]}
+  {"type": "metrics", "id", "aiInferenceMs", "aiSteps", "toolMs",
+   "screenshotMs", "fastact": {...}, "totalTaskMs"}    timings for the request
   {"type": "run-result", "id", "command", "title", "output", "exitCode", "error"}
   {"type": "proposal", "title", "message", "code"}      (legacy path)
 
@@ -88,7 +90,9 @@ import pty
 import re
 import select
 import shlex
+import shutil
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -197,6 +201,7 @@ APPROVAL_CATEGORIES = {
     "mouse_drag": "input",
     "keyboard_type": "input",
     "keyboard_key": "input",
+    "run_actions": "input",
 }
 # Kept as a derived set for older callers/tests. The defaults below are what an
 # old UI build (which does not send `approvals`) gets. Input control is allowed
@@ -734,6 +739,48 @@ TOOL_SPECS = [
         },
     },
     {
+        "name": "run_actions",
+        "description": "Run a batch of desktop input actions locally in one step, without an AI round-trip between actions. Use this instead of many separate mouse_*/keyboard_* calls for multi-step interactions (for example click a field, type text, press enter). Take one screenshot first to read coordinates. Actions: move (x,y), click (x?,y?,button,count), scroll (direction,amount), drag (to_x,to_y,from_x?,from_y?,button,duration), type (text), key (keys,mode tap/down/up,repeat), wait (seconds), screenshot (region?,monitor?,expect changed/same). Screenshots are only captured at screenshot actions; the first screenshot is a baseline, and `expect` verifies a later one against it and stops the batch on an unexpected state. Mark sensitive actions (passwords, irreversible clicks) with `sensitive`: true so they always require approval. Runs without approval by default unless input approval is on; waits for approval before executing the whole batch. Returns per-action results and timings, and attaches the last screenshot.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "actions": {
+                    "type": "array",
+                    "description": "Ordered list of actions to execute locally. 1-50 actions.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "action": {"type": "string", "enum": ["move", "click", "scroll", "drag", "type", "key", "wait", "screenshot"]},
+                            "x": {"type": "integer", "description": "Absolute X for move/click."},
+                            "y": {"type": "integer", "description": "Absolute Y for move/click."},
+                            "from_x": {"type": "integer", "description": "Absolute drag start X (optional)."},
+                            "from_y": {"type": "integer", "description": "Absolute drag start Y (optional)."},
+                            "to_x": {"type": "integer", "description": "Absolute drag target X."},
+                            "to_y": {"type": "integer", "description": "Absolute drag target Y."},
+                            "button": {"type": "string", "enum": ["left", "right", "middle"]},
+                            "count": {"type": "integer", "description": "Click count, 1-5. Defaults to 1."},
+                            "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+                            "amount": {"type": "integer", "description": "Wheel steps, 1-50. Defaults to 3."},
+                            "duration": {"type": "number", "description": "Drag duration in seconds, 0.05-3. Defaults to 0.35."},
+                            "text": {"type": "string", "description": "Literal ASCII text to type."},
+                            "keys": {"type": "string", "description": "Key or combination such as `enter`, `ctrl+c`, `ctrl+shift+t`."},
+                            "mode": {"type": "string", "enum": ["tap", "down", "up"], "description": "For key: tap presses and releases (default), down holds, up releases."},
+                            "repeat": {"type": "integer", "description": "Key repeat count, 1-20 (mode tap only)."},
+                            "seconds": {"type": "number", "description": "For wait: 0-30 seconds."},
+                            "region": {"type": "string", "description": "For screenshot: grim geometry like `100,100 800x600`."},
+                            "monitor": {"type": "string", "description": "For screenshot: output name like eDP-1."},
+                            "expect": {"type": "string", "enum": ["changed", "same"], "description": "For screenshot verification against the previous capture in this batch."},
+                            "sensitive": {"type": "boolean", "description": "Mark password entry or other sensitive operations to always require approval."},
+                        },
+                        "required": ["action"],
+                    },
+                },
+                "timeout": {"type": "number", "description": "Seconds before the whole batch is stopped. Defaults to 15."},
+            },
+            "required": ["actions"],
+        },
+    },
+    {
         "name": "create_project",
         "description": "Create a coding project directory under ~/Projects/HexinAgent/<name> and return its path. All coding projects you make must live there. Call this first, then add files with write_file and build/test with run_command using that path as `cwd`. Whether this waits for an approval card depends on Settings > HexinAgent (it asks by default).",
         "parameters": {
@@ -803,6 +850,7 @@ FEATURE_TOOLS = {
     "mouse_drag": "mouse",
     "keyboard_type": "mouse",
     "keyboard_key": "mouse",
+    "run_actions": "mouse",
 }
 
 FEATURE_LABELS = {
@@ -1994,6 +2042,7 @@ def tool_screenshot(args):
     if monitor:
         cmd.extend(["-o", monitor])
     cmd.append(path)
+    capture_start = time.monotonic()
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     except FileNotFoundError:
@@ -2005,6 +2054,13 @@ def tool_screenshot(args):
     if proc.returncode != 0 or not os.path.isfile(path):
         detail = (proc.stderr or proc.stdout or "").strip()
         return False, "grim failed: %s" % (detail or "no output")
+    try:
+        if hasattr(_tool_ctx, "screenshot_ms"):
+            _tool_ctx.screenshot_ms = (getattr(_tool_ctx, "screenshot_ms", 0.0) or 0.0) + (
+                (time.monotonic() - capture_start) * 1000.0
+            )
+    except Exception:  # noqa: BLE001
+        pass
 
     try:
         os.chmod(path, 0o600)
@@ -2518,6 +2574,601 @@ def tool_keyboard_key(args):
     return True, "%s %s%s." % (verb, label, times)
 
 
+# ───────────────────────────── FastAct (batch actions) ─────────────────────────────
+#
+# The model can send a structured sequence of input actions to the persistent
+# Rust service (`hexin agent fastact serve`). The daemon validates the whole
+# sequence before an approval card is shown, enforces the existing feature and
+# approval settings, marks `sensitive` steps as always requiring approval, and
+# streams cancellation to the service. The service executes the batch locally
+# through ydotoold (no process per action) and returns structured results with
+# dispatch / input / screenshot / total timings.
+
+FASTACT_MAX_ACTIONS = 50
+FASTACT_MAX_TEXT = 8000
+FASTACT_DEFAULT_TIMEOUT = 15.0
+FASTACT_MAX_TIMEOUT = 120.0
+FASTACT_STEP_FIELDS = {
+    "move": {"x", "y"},
+    "click": {"x", "y", "button", "count"},
+    "scroll": {"direction", "amount"},
+    "drag": {"from_x", "from_y", "to_x", "to_y", "button", "duration"},
+    "type": {"text"},
+    "key": {"keys", "key", "mode", "repeat"},
+    "wait": {"seconds"},
+    "screenshot": {"region", "monitor", "expect"},
+}
+
+
+def _fastact_is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _fastact_coord(value, key):
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("%s must be an integer" % key)
+    if value < 0 or value > 100000:
+        raise ValueError("%s is out of range" % key)
+    return value
+
+
+def _fastact_validate_step(step):
+    if not isinstance(step, dict):
+        raise ValueError("each action must be an object")
+    kind = step.get("action")
+    if not isinstance(kind, str) or not kind.strip():
+        raise ValueError("action is required and must be a string")
+    kind = kind.strip().lower()
+    if kind not in FASTACT_STEP_FIELDS:
+        raise ValueError(
+            "unsupported action `%s` (use move, click, scroll, drag, type, key, "
+            "wait or screenshot)" % kind
+        )
+    allowed = FASTACT_STEP_FIELDS[kind]
+    for field in step:
+        if field not in allowed and field not in ("action", "sensitive"):
+            raise ValueError("unsupported field `%s`" % field)
+    if "sensitive" in step and not isinstance(step.get("sensitive"), bool):
+        raise ValueError("sensitive must be true or false")
+    sensitive = step.get("sensitive") is True
+    out = {"action": kind}
+    if sensitive:
+        out["sensitive"] = True
+
+    if kind == "move":
+        if "x" not in step or "y" not in step:
+            raise ValueError("x and y are required")
+        out["x"] = _fastact_coord(step.get("x"), "x")
+        out["y"] = _fastact_coord(step.get("y"), "y")
+    elif kind == "click":
+        has_x = step.get("x") is not None
+        has_y = step.get("y") is not None
+        if has_x != has_y:
+            raise ValueError("give both x and y, or neither")
+        if has_x:
+            out["x"] = _fastact_coord(step.get("x"), "x")
+            out["y"] = _fastact_coord(step.get("y"), "y")
+        button = step.get("button") if step.get("button") is not None else "left"
+        if not isinstance(button, str) or button.strip().lower() not in ("left", "right", "middle"):
+            raise ValueError("button must be left, right or middle")
+        out["button"] = button.strip().lower()
+        count = step.get("count", 1)
+        if count is None:
+            count = 1
+        if isinstance(count, bool) or not isinstance(count, int) or not (1 <= count <= 5):
+            raise ValueError("count must be an integer between 1 and 5")
+        out["count"] = count
+    elif kind == "scroll":
+        direction = step.get("direction") if step.get("direction") is not None else "down"
+        if not isinstance(direction, str) or direction.strip().lower() not in ("up", "down", "left", "right"):
+            raise ValueError("direction must be up, down, left or right")
+        out["direction"] = direction.strip().lower()
+        amount = step.get("amount", 3)
+        if amount is None:
+            amount = 3
+        if isinstance(amount, bool) or not isinstance(amount, int) or not (1 <= amount <= 50):
+            raise ValueError("amount must be an integer between 1 and 50")
+        out["amount"] = amount
+    elif kind == "drag":
+        if step.get("to_x") is None or step.get("to_y") is None:
+            raise ValueError("to_x and to_y are required")
+        out["to_x"] = _fastact_coord(step.get("to_x"), "to_x")
+        out["to_y"] = _fastact_coord(step.get("to_y"), "to_y")
+        has_from = step.get("from_x") is not None or step.get("from_y") is not None
+        if has_from:
+            if step.get("from_x") is None or step.get("from_y") is None:
+                raise ValueError("give both from_x and from_y, or neither")
+            out["from_x"] = _fastact_coord(step.get("from_x"), "from_x")
+            out["from_y"] = _fastact_coord(step.get("from_y"), "from_y")
+        button = step.get("button") if step.get("button") is not None else "left"
+        if not isinstance(button, str) or button.strip().lower() not in ("left", "right", "middle"):
+            raise ValueError("button must be left, right or middle")
+        out["button"] = button.strip().lower()
+        duration = step.get("duration", 0.35)
+        if duration is None:
+            duration = 0.35
+        if not _fastact_is_number(duration):
+            raise ValueError("duration must be a number of seconds")
+        if not (0.05 <= float(duration) <= 3.0):
+            raise ValueError("duration must be between 0.05 and 3 seconds")
+        out["duration"] = float(duration)
+    elif kind == "type":
+        text = step.get("text")
+        if not isinstance(text, str) or not text:
+            raise ValueError("text is required")
+        if len(text) > FASTACT_MAX_TEXT:
+            raise ValueError("text is too long (max %d characters)" % FASTACT_MAX_TEXT)
+        for ch in text:
+            if not (ch in "\n\t" or " " <= ch <= "~"):
+                raise ValueError("unsupported character `%s` in text" % ch)
+        out["text"] = text
+    elif kind == "key":
+        raw = step.get("keys")
+        if raw is None:
+            raw = step.get("key")
+        if isinstance(raw, list):
+            raw = "+".join(str(v) for v in raw)
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("keys is required")
+        try:
+            _parse_key_combo(raw)
+        except ValueError as exc:
+            raise ValueError(str(exc))
+        out["keys"] = raw.strip()
+        mode = step.get("mode") if step.get("mode") is not None else "tap"
+        if not isinstance(mode, str) or mode.strip().lower() not in ("tap", "press", "click", "down", "up"):
+            raise ValueError("mode must be tap, down or up")
+        mode = mode.strip().lower()
+        out["mode"] = "tap" if mode in ("press", "click") else mode
+        repeat = step.get("repeat", 1)
+        if repeat is None:
+            repeat = 1
+        if isinstance(repeat, bool) or not isinstance(repeat, int) or not (1 <= repeat <= 20):
+            raise ValueError("repeat must be an integer between 1 and 20")
+        if out["mode"] != "tap" and repeat != 1:
+            raise ValueError("repeat can only be used with mode tap")
+        out["repeat"] = repeat
+    elif kind == "wait":
+        seconds = step.get("seconds", 0.5)
+        if seconds is None:
+            seconds = 0.5
+        if not _fastact_is_number(seconds):
+            raise ValueError("seconds must be a number")
+        if not (0.0 <= float(seconds) <= 30.0):
+            raise ValueError("seconds must be between 0 and 30")
+        out["seconds"] = float(seconds)
+    elif kind == "screenshot":
+        region = step.get("region")
+        if region is not None:
+            if not isinstance(region, str) or not re.fullmatch(r"\d+,\d+ \d+x\d+", region.strip()):
+                raise ValueError("region must look like `100,100 800x600`")
+            out["region"] = region.strip()
+        monitor = step.get("monitor")
+        if monitor is not None:
+            if not isinstance(monitor, str) or not re.fullmatch(r"[A-Za-z0-9._:-]+", monitor.strip()):
+                raise ValueError("monitor contains invalid characters")
+            out["monitor"] = monitor.strip()
+        expect = step.get("expect")
+        if expect is not None:
+            if not isinstance(expect, str) or expect.strip().lower() not in ("changed", "same"):
+                raise ValueError("expect must be `changed` or `same`")
+            out["expect"] = expect.strip().lower()
+    return out
+
+
+def validate_run_actions(args):
+    """Validate a run_actions request. Returns (ok, error, normalized)."""
+    try:
+        if not isinstance(args, dict):
+            raise ValueError("run_actions arguments must be an object")
+        for field in args:
+            if field not in ("actions", "timeout"):
+                raise ValueError("unsupported field `%s` in run_actions" % field)
+        raw = args.get("actions")
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("actions must be a non-empty list")
+        if len(raw) > FASTACT_MAX_ACTIONS:
+            raise ValueError("too many actions (max %d)" % FASTACT_MAX_ACTIONS)
+        timeout = args.get("timeout", FASTACT_DEFAULT_TIMEOUT)
+        if timeout is None:
+            timeout = FASTACT_DEFAULT_TIMEOUT
+        if not _fastact_is_number(timeout):
+            raise ValueError("timeout must be a number of seconds")
+        timeout = float(timeout)
+        if not (0.1 <= timeout <= FASTACT_MAX_TIMEOUT):
+            raise ValueError("timeout must be between 0.1 and %d seconds" % int(FASTACT_MAX_TIMEOUT))
+        actions = []
+        for index, step in enumerate(raw):
+            try:
+                actions.append(_fastact_validate_step(step))
+            except ValueError as exc:
+                raise ValueError("action %d: %s" % (index + 1, exc))
+    except ValueError as exc:
+        return False, str(exc), None
+    return True, "", {"actions": actions, "timeout": timeout}
+
+
+def run_actions_sensitive(actions):
+    """True when any step is marked sensitive and must always ask approval."""
+    if not isinstance(actions, list):
+        return False
+    return any(isinstance(step, dict) and step.get("sensitive") is True for step in actions)
+
+
+def fastact_socket_path():
+    override = os.environ.get("HEXIN_FASTACT_SOCKET")
+    if override:
+        return override
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        return os.path.join(runtime, "hexin-fastact.sock")
+    return "/tmp/hexin-fastact-%d.sock" % os.getuid()
+
+
+def _hexin_binary():
+    found = shutil.which("hexin")
+    if found:
+        return found
+    for candidate in (os.path.expanduser("~/.local/bin/hexin"), "/usr/bin/hexin"):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+_fastact_spawn_lock = threading.Lock()
+
+
+def _fastact_connect():
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(1.0)
+    try:
+        sock.connect(fastact_socket_path())
+        return sock
+    except OSError:
+        try:
+            sock.close()
+        except OSError:
+            pass
+        raise
+
+
+def ensure_fastact_service():
+    """Start the persistent Rust FastAct service if it is not running."""
+    try:
+        sock = _fastact_connect()
+        sock.close()
+        return True
+    except OSError:
+        pass
+    with _fastact_spawn_lock:
+        try:
+            sock = _fastact_connect()
+            sock.close()
+            return True
+        except OSError:
+            pass
+        binary = _hexin_binary()
+        if not binary:
+            return False
+        try:
+            subprocess.Popen(
+                [binary, "agent", "fastact", "serve"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError:
+            return False
+        deadline = time.time() + 3.0
+        while time.time() < deadline:
+            try:
+                sock = _fastact_connect()
+                sock.close()
+                return True
+            except OSError:
+                time.sleep(0.05)
+    return False
+
+
+def _fastact_send(req, read_timeout=1.0):
+    sock = _fastact_connect()
+    try:
+        sock.settimeout(read_timeout)
+        sock.sendall((json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8"))
+        buf = b""
+        while b"\n" not in buf:
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        if not buf.strip():
+            raise OSError("FastAct service closed the connection")
+        return json.loads(buf.split(b"\n", 1)[0].decode("utf-8", "replace"))
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _fastact_cancel(run_id):
+    try:
+        _fastact_send({"type": "cancel", "id": run_id}, read_timeout=0.5)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _fastact_execute(request_id, actions, timeout):
+    """Send a validated batch to the Rust service and wait for its result.
+
+    Returns None when the service cannot be reached (the caller falls back to
+    the in-process executor). Cancellation from the chat UI is forwarded to the
+    service as soon as it is observed.
+    """
+    if request_id and is_cancelled(request_id):
+        return {
+            "ok": False,
+            "status": "cancelled",
+            "error": "Cancelled by the user.",
+            "results": [],
+            "screenshots": [],
+            "lastScreenshot": "",
+            "totalMs": 0.0,
+            "engine": "fastact-rs",
+        }
+    if not ensure_fastact_service():
+        return None
+    run_id = "fa-%d" % time.time_ns()
+    try:
+        sock = _fastact_connect()
+    except OSError:
+        return None
+    try:
+        sock.settimeout(2.0)
+        payload = json.dumps({
+            "type": "run",
+            "id": run_id,
+            "actions": actions,
+            "timeout": timeout,
+        }, ensure_ascii=False) + "\n"
+        sock.sendall(payload.encode("utf-8"))
+        deadline = time.monotonic() + timeout + 5.0
+        buf = b""
+        cancel_sent = False
+        while b"\n" not in buf:
+            if time.monotonic() > deadline:
+                _fastact_cancel(run_id)
+                raise TimeoutError("FastAct service did not answer in time")
+            if not cancel_sent and request_id and is_cancelled(request_id):
+                _fastact_cancel(run_id)
+                cancel_sent = True
+            ready, _, _ = select.select([sock], [], [], 0.05)
+            if not ready:
+                continue
+            chunk = sock.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+        if not buf.strip():
+            raise OSError("FastAct service closed the connection")
+        return json.loads(buf.split(b"\n", 1)[0].decode("utf-8", "replace"))
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _fastact_metrics(result):
+    entries = result.get("results") or []
+    return {
+        "engine": result.get("engine") or "fastact",
+        "status": result.get("status") or "failed",
+        "batches": 1,
+        "actions": len(entries),
+        "dispatchMs": round(sum(float(e.get("dispatchMs") or 0) for e in entries), 3),
+        "inputMs": round(sum(float(e.get("inputMs") or 0) for e in entries), 3),
+        "screenshotMs": round(sum(float(e.get("screenshotMs") or 0) for e in entries), 3),
+        "totalMs": round(float(result.get("totalMs") or 0), 3),
+    }
+
+
+def _fastact_local(request_id, actions, timeout):
+    """In-process fallback when the Rust FastAct service is unavailable."""
+    started = time.monotonic()
+    deadline = started + timeout
+    results = []
+    screenshots = []
+    previous_hash = None
+    status = "completed"
+    error = ""
+
+    for index, step in enumerate(actions):
+        if request_id and is_cancelled(request_id):
+            status = "cancelled"
+            error = "Cancelled by the user."
+            break
+        if time.monotonic() >= deadline:
+            status = "timeout"
+            error = "The action batch timed out."
+            break
+        kind = step["action"]
+        t0 = time.monotonic()
+        input_start = t0
+        shot_ms = 0.0
+        ok = True
+        detail = ""
+        image = None
+        if kind == "move":
+            ok, detail = tool_mouse_move({"x": step["x"], "y": step["y"]})
+        elif kind == "click":
+            click_args = {"button": step["button"], "count": step["count"]}
+            if "x" in step:
+                click_args["x"] = step["x"]
+                click_args["y"] = step["y"]
+            ok, detail = tool_mouse_click(click_args)
+        elif kind == "scroll":
+            ok, detail = tool_mouse_scroll({"direction": step["direction"], "amount": step["amount"]})
+        elif kind == "drag":
+            drag_args = {"to_x": step["to_x"], "to_y": step["to_y"],
+                         "button": step["button"], "duration": step["duration"]}
+            if "from_x" in step:
+                drag_args["from_x"] = step["from_x"]
+                drag_args["from_y"] = step["from_y"]
+            ok, detail = tool_mouse_drag(drag_args)
+        elif kind == "type":
+            ok, detail = tool_keyboard_type({"text": step["text"]})
+        elif kind == "key":
+            ok, detail = tool_keyboard_key({"keys": step["keys"],
+                                            "action": step["mode"],
+                                            "repeat": step["repeat"]})
+        elif kind == "wait":
+            end = time.monotonic() + step["seconds"]
+            while time.monotonic() < end:
+                if request_id and is_cancelled(request_id):
+                    status = "cancelled"
+                    error = "Cancelled by the user."
+                    ok = False
+                    detail = error
+                    break
+                if time.monotonic() >= deadline:
+                    status = "timeout"
+                    error = "The action batch timed out."
+                    ok = False
+                    detail = error
+                    break
+                time.sleep(0.02)
+            if ok:
+                detail = "Waited %.2fs." % step["seconds"]
+        elif kind == "screenshot":
+            ss = time.monotonic()
+            shot_args = {}
+            if "region" in step:
+                shot_args["region"] = step["region"]
+            if "monitor" in step:
+                shot_args["monitor"] = step["monitor"]
+            ok, detail, image = tool_screenshot(shot_args)
+            shot_ms = (time.monotonic() - ss) * 1000.0
+            if ok:
+                path = image["path"]
+                try:
+                    with open(path, "rb") as handle:
+                        digest = hashlib.sha256(handle.read()).hexdigest()
+                except OSError:  # pragma: no cover - file just written
+                    digest = ""
+                expect = step.get("expect")
+                if expect == "same" and previous_hash is None:
+                    ok = False
+                    detail = "expect `same` needs an earlier screenshot in the same batch"
+                elif expect == "changed" and previous_hash is not None and digest == previous_hash:
+                    ok = False
+                    detail = "Verification failed: screen did not change as expected: %s" % path
+                elif expect == "same" and digest != previous_hash:
+                    ok = False
+                    detail = "Verification failed: screen changed unexpectedly: %s" % path
+                previous_hash = digest
+                screenshots.append(path)
+        if kind in ("move", "click", "scroll", "drag", "type", "key"):
+            input_ms = (time.monotonic() - input_start) * 1000.0
+        else:
+            input_ms = 0.0
+        entry = {
+            "index": index,
+            "action": kind,
+            "ok": bool(ok),
+            "detail": detail,
+            "dispatchMs": 0.0,
+            "inputMs": round(input_ms, 3),
+            "screenshotMs": round(shot_ms, 3),
+            "totalMs": round((time.monotonic() - t0) * 1000.0, 3),
+        }
+        results.append(entry)
+        if not ok:
+            if status == "completed":
+                if kind == "screenshot" and "Verification failed" in detail:
+                    status = "verify_failed"
+                else:
+                    status = "failed"
+                error = detail
+            break
+    if status == "completed" and request_id and is_cancelled(request_id):
+        status = "cancelled"
+        error = "Cancelled by the user."
+    out = {
+        "ok": status == "completed",
+        "status": status,
+        "totalMs": round((time.monotonic() - started) * 1000.0, 3),
+        "results": results,
+        "screenshots": screenshots,
+        "lastScreenshot": screenshots[-1] if screenshots else "",
+        "engine": "fastact-py",
+    }
+    if error:
+        out["error"] = error
+    return out
+
+
+def tool_run_actions(args):
+    """Execute a validated action batch locally (FastAct)."""
+    ok, err, normalized = validate_run_actions(args)
+    if not ok:
+        return False, "Refused: " + err
+    request_id = getattr(_tool_ctx, "request_id", "") or ""
+    actions = normalized["actions"]
+    timeout = normalized["timeout"]
+    service_error = ""
+    result = None
+    try:
+        result = _fastact_execute(request_id, actions, timeout)
+    except Exception as exc:  # noqa: BLE001
+        service_error = str(exc)
+        result = None
+    if isinstance(result, dict) and result.get("status") == "invalid":
+        return False, "Refused: " + str(result.get("error") or "invalid action sequence")
+    if not isinstance(result, dict):
+        result = _fastact_local(request_id, actions, timeout)
+    metrics = _fastact_metrics(result)
+    if hasattr(_tool_ctx, "fastact_metrics") and isinstance(_tool_ctx.fastact_metrics, list):
+        _tool_ctx.fastact_metrics.append(metrics)
+
+    entries = result.get("results") or []
+    completed = sum(1 for entry in entries if entry.get("ok"))
+    lines = ["FastAct %s: %d/%d actions (%.1f ms total, %.1f ms input, %.1f ms dispatch, %.1f ms screenshots)" % (
+        result.get("status") or "failed",
+        completed,
+        len(actions),
+        metrics["totalMs"],
+        metrics["inputMs"],
+        metrics["dispatchMs"],
+        metrics["screenshotMs"],
+    )]
+    for entry in entries:
+        lines.append("  %d. %s %s - %s [dispatch %.1fms, input %.1fms, screenshot %.1fms]" % (
+            int(entry.get("index", 0)) + 1,
+            entry.get("action", "action"),
+            "ok" if entry.get("ok") else "FAILED",
+            entry.get("detail") or "",
+            float(entry.get("dispatchMs") or 0),
+            float(entry.get("inputMs") or 0),
+            float(entry.get("screenshotMs") or 0),
+        ))
+    if result.get("error") and result.get("status") != "completed":
+        lines.append("Error: " + str(result.get("error")))
+    if service_error:
+        lines.append("Note: FastAct service unavailable (%s); used the local fallback." % service_error)
+    lines.append("Metrics: " + json.dumps(metrics, sort_keys=True))
+
+    image = None
+    last = result.get("lastScreenshot") or ""
+    if last and os.path.isfile(last):
+        try:
+            image = image_from_path(last)
+        except Exception:  # noqa: BLE001
+            image = None
+    return bool(result.get("ok")), "\n".join(lines), image
+
+
 def tool_write_file(args):
     path = _resolve(args.get("path"))
     content = args.get("content")
@@ -2892,6 +3543,7 @@ TOOL_FUNCS = {
     "mouse_drag": tool_mouse_drag,
     "keyboard_type": tool_keyboard_type,
     "keyboard_key": tool_keyboard_key,
+    "run_actions": tool_run_actions,
     "create_project": tool_create_project,
     "write_file": tool_write_file,
     "edit_file": tool_edit_file,
@@ -3300,6 +3952,37 @@ def _send_tool_refusal(request_id, call, args, reason):
     })
 
 
+def _emit_agent_metrics(request_id, metrics, task_start):
+    """Send and persist the timing summary for one agent request."""
+    fastact_sum = metrics.get("fastact") or {}
+    summary = {
+        "type": "metrics",
+        "id": request_id,
+        "aiInferenceMs": round(metrics.get("aiInferenceMs", 0.0), 3),
+        "aiSteps": int(metrics.get("aiSteps", 0)),
+        "toolMs": round(metrics.get("toolMs", 0.0), 3),
+        "screenshotMs": round(metrics.get("screenshotMs", 0.0), 3),
+        "fastact": {
+            "batches": int(fastact_sum.get("batches", 0)),
+            "actions": int(fastact_sum.get("actions", 0)),
+            "dispatchMs": round(fastact_sum.get("dispatchMs", 0.0), 3),
+            "inputMs": round(fastact_sum.get("inputMs", 0.0), 3),
+            "screenshotMs": round(fastact_sum.get("screenshotMs", 0.0), 3),
+            "totalMs": round(fastact_sum.get("totalMs", 0.0), 3),
+        },
+        "totalTaskMs": round((time.monotonic() - task_start) * 1000.0, 3),
+    }
+    send(summary)
+    try:
+        state_home = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        log_dir = os.path.join(state_home, "hexin")
+        os.makedirs(log_dir, exist_ok=True)
+        with open(os.path.join(log_dir, "agent-metrics.jsonl"), "a") as handle:
+            handle.write(json.dumps(summary, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 def handle_agent(req):
     request_id = req.get("id") or ""
     kind = "anthropic" if req.get("kind") == "anthropic" else "openai"
@@ -3328,11 +4011,28 @@ def handle_agent(req):
     # would reproduce one, the model is undoing and redoing the same change;
     # refuse it before it reaches an approval card.
     seen_states = {}
+    task_start = time.monotonic()
+    metrics = {
+        "aiInferenceMs": 0.0,
+        "aiSteps": 0,
+        "toolMs": 0.0,
+        "screenshotMs": 0.0,
+        "fastact": {
+            "batches": 0,
+            "actions": 0,
+            "dispatchMs": 0.0,
+            "inputMs": 0.0,
+            "screenshotMs": 0.0,
+            "totalMs": 0.0,
+        },
+    }
+    metrics_sent = False
     try:
         reasoning_sent = False
         for _step in range(MAX_AGENT_STEPS):
             if is_cancelled(request_id):
                 return
+            turn_start = time.monotonic()
             if kind == "anthropic":
                 text, calls, thinking, thinking_blocks = anthropic_agent_turn(
                     req, messages, system, features
@@ -3341,6 +4041,8 @@ def handle_agent(req):
                 text, calls, thinking, thinking_blocks = openai_agent_turn(
                     req, messages, system, features
                 )
+            metrics["aiInferenceMs"] += (time.monotonic() - turn_start) * 1000.0
+            metrics["aiSteps"] += 1
 
             if thinking:
                 piece = thinking if not reasoning_sent else "\n\n" + thinking
@@ -3356,6 +4058,8 @@ def handle_agent(req):
                     return
                 if is_cancelled(request_id):
                     return
+                _emit_agent_metrics(request_id, metrics, task_start)
+                metrics_sent = True
                 send({"type": "done", "id": request_id, "text": final_text})
                 return
 
@@ -3440,6 +4144,17 @@ def handle_agent(req):
                         args = dict(args)
                         args["cwd"] = cwd
                         call["args"] = args
+                elif name == "run_actions":
+                    ok_val, val_error, normalized = validate_run_actions(args)
+                    if not ok_val:
+                        reason = "Refused: " + val_error
+                        _send_tool_refusal(request_id, call, args, reason)
+                        results.append((call, False, reason, None))
+                        continue
+                    args = dict(args)
+                    args["actions"] = normalized["actions"]
+                    args["timeout"] = normalized["timeout"]
+                    call["args"] = args
                 elif name in ("write_file", "edit_file", "create_project"):
                     ok_pre, reason, path, new_hash = preflight_change(name, args)
                     if not ok_pre:
@@ -3457,7 +4172,12 @@ def handle_agent(req):
                         results.append((call, False, reason, None))
                         continue
 
-                if approval_required(name, approvals):
+                needs_approval = approval_required(name, approvals)
+                if name == "run_actions" and not needs_approval:
+                    # Sensitive steps always ask, even when the input approval
+                    # switch is off (the default).
+                    needs_approval = run_actions_sensitive(args.get("actions"))
+                if needs_approval:
                     approved = await_approval(request_id, call["id"], name, args)
                     if is_cancelled(request_id):
                         return
@@ -3493,7 +4213,22 @@ def handle_agent(req):
                 # the right request and card.
                 _tool_ctx.request_id = request_id
                 _tool_ctx.call_id = call["id"]
+                _tool_ctx.screenshot_ms = 0.0
+                _tool_ctx.fastact_metrics = []
+                tool_start = time.monotonic()
                 ok, output, image = run_tool(name, args)
+                metrics["toolMs"] += (time.monotonic() - tool_start) * 1000.0
+                metrics["screenshotMs"] += float(getattr(_tool_ctx, "screenshot_ms", 0.0) or 0.0)
+                for entry in getattr(_tool_ctx, "fastact_metrics", []) or []:
+                    if not isinstance(entry, dict):
+                        continue
+                    agg = metrics["fastact"]
+                    agg["batches"] += int(entry.get("batches", 0))
+                    agg["actions"] += int(entry.get("actions", 0))
+                    agg["dispatchMs"] += float(entry.get("dispatchMs", 0.0) or 0.0)
+                    agg["inputMs"] += float(entry.get("inputMs", 0.0) or 0.0)
+                    agg["screenshotMs"] += float(entry.get("screenshotMs", 0.0) or 0.0)
+                    agg["totalMs"] += float(entry.get("totalMs", 0.0) or 0.0)
                 if dispatch_note:
                     output = dispatch_note + "\n" + output
                 if ok and path and new_hash:
@@ -3514,6 +4249,8 @@ def handle_agent(req):
                 return
             append_tool_results(kind, messages, results)
 
+        _emit_agent_metrics(request_id, metrics, task_start)
+        metrics_sent = True
         send({
             "type": "done",
             "id": request_id,
@@ -3523,8 +4260,12 @@ def handle_agent(req):
     except Exception as exc:  # noqa: BLE001
         if is_cancelled(request_id):
             return
+        _emit_agent_metrics(request_id, metrics, task_start)
+        metrics_sent = True
         send({"type": "error", "id": request_id, "message": str(exc)})
     finally:
+        if not metrics_sent:
+            _emit_agent_metrics(request_id, metrics, task_start)
         release_held_keys(request_id)
         clear_cancelled(request_id)
 
