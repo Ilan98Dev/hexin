@@ -6,7 +6,8 @@
 //!   hexin desktop notify|audio|brightness|media|dnd|notifications|
 //!                 gamemode|gamebar|caffeine|nightlight|screenshot|record|welcome
 //!   hexin agent toggle|open|hide|settings|chat|new-chat|ask|approve|stop|
-//!               test|provider|model|base-url|key|remove-custom-model
+//!               test|provider|model|base-url|key|remove-custom-model|
+//!               fastact serve|run|status|cancel
 //!   hexin config settings|theme|wallpaper ...
 //!   hexin system update|materialize|doctor|backup|restore|diagnostics|snapshot
 //!   hexin completions <shell>
@@ -17,6 +18,7 @@
 
 mod config_cmd;
 mod controls;
+mod fastact;
 mod shell;
 mod system;
 mod util;
@@ -533,6 +535,8 @@ mod tests {
         assert!(Cli::try_parse_from(["hexin", "panel", "toggle", "control"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "desktop", "audio", "mic-mute"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "agent", "approve", "call-1", "true"]).is_ok());
+        assert!(Cli::try_parse_from(["hexin", "agent", "fastact", "status"]).is_ok());
+        assert!(Cli::try_parse_from(["hexin", "agent", "fastact", "serve"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "config", "theme", "set", "tokyo", "night"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "system", "materialize", "--dry-run"]).is_ok());
         assert!(Cli::try_parse_from(["hexin", "materialize", "--dry-run"]).is_ok());

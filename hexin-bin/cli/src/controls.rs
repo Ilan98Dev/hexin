@@ -1,5 +1,6 @@
 use clap::Subcommand;
 
+use crate::fastact;
 use crate::shell::ipc_call;
 use crate::util::Result;
 
@@ -166,6 +167,11 @@ pub enum AgentAction {
     /// Remove a custom model from the provider list.
     #[command(name = "remove-custom-model", alias = "removeCustomModel")]
     RemoveCustomModel { model: String },
+    /// FastAct batch desktop automation engine (service, run, status, cancel).
+    Fastact {
+        #[command(subcommand)]
+        action: fastact::FastactAction,
+    },
 }
 
 // ───────────────────────────── dispatch ─────────────────────────────
@@ -313,5 +319,6 @@ pub fn cmd_agent(action: AgentAction) -> Result<()> {
         AgentAction::RemoveCustomModel { model } => {
             ipc_call("hexinagent", "removeCustomModel", &[&model])
         }
+        AgentAction::Fastact { action } => fastact::dispatch(action),
     }
 }
