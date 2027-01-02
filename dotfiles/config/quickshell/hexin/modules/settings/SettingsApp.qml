@@ -129,13 +129,13 @@ LazyLoader {
             {
                 key: "hyprland",
                 name: "Hyprland",
-                glyph: Icons.layout,
+                glyph: Icons.hyprLogo,
                 group: "Compositor"
             },
             {
                 key: "niri",
                 name: "Niri",
-                glyph: Icons.layout,
+                glyph: Icons.fire,
                 group: "Compositor"
             },
             {

@@ -58,6 +58,8 @@ Singleton {
     readonly property string brightness: ""
     readonly property string headphones: ""
     readonly property string lockSmall: ""
+    readonly property string hyprLogo: ""
+    readonly property string fire: "󰈸"
 
     readonly property string image: "\uf03e"
     readonly property string paperclip: "\uf0c6"
